@@ -255,6 +255,30 @@ function RemoteCard({ status, onChanged }: { status: CloudStatus; onChanged: () 
   );
 }
 
+// Pagina d'attesa nella scheda appena aperta, finché la copia non è scaricata:
+// la scheda è vuota (about:blank), senza gli stili dell'app, quindi i colori
+// sono quelli del tema scritti qui.
+function showWaiting(tab: Window, name: string) {
+  const doc = tab.document;
+  doc.title = `Scarico i dati di ${name}…`;
+  const style = doc.createElement('style');
+  style.textContent = `
+    body { margin: 0; height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 16px; background: #15151e; color: #f0f0f5; font: 16px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+    .spinner { width: 32px; height: 32px; border: 3px solid #383848; border-top-color: #dc2626; border-radius: 50%;
+      animation: spin 0.8s linear infinite; }
+    p { margin: 0; color: #9a9aae; font-size: 14px; }
+    @keyframes spin { to { transform: rotate(360deg); } }`;
+  const spinner = doc.createElement('div');
+  spinner.className = 'spinner';
+  const title = doc.createElement('div');
+  title.textContent = `Scarico da Turso i dati di ${name}…`;
+  const hint = doc.createElement('p');
+  hint.textContent = 'La pagina si apre da sola appena il download è finito.';
+  doc.head.append(style);
+  doc.body.replaceChildren(spinner, title, hint);
+}
+
 // Gli altri PC con una copia su Turso. "Apri" scarica la copia più recente, se
 // quella già scaricata è vecchia o manca, e la apre in una nuova scheda in sola
 // lettura. L'elenco si chiede a Turso solo all'apertura della pagina o con
@@ -280,10 +304,12 @@ function OtherPCs() {
     // La scheda si apre subito, durante il clic: aperta dopo il download il
     // browser la bloccherebbe come popup.
     const tab = window.open('about:blank', '_blank');
+    const download = pc.copy?.database !== pc.database;
+    if (tab && download) showWaiting(tab, pc.name);
     setOpening(pc.id);
     void run(async () => {
       try {
-        if (pc.copy?.database !== pc.database) await api.downloadRemote(pc.id);
+        if (download) await api.downloadRemote(pc.id);
       } catch (e) {
         tab?.close();
         throw e;
