@@ -1,11 +1,11 @@
-import { Fragment, type FormEvent, type ReactNode, useEffect, useState } from 'react';
+import { Fragment, type FormEvent, type ReactNode, useCallback, useEffect, useState } from 'react';
 import { api, autoBackupUrl, backupUrl } from '../lib/api';
 import { useConfirm } from '../lib/confirm';
 import { formatBytes, formatDateTime } from '../lib/format';
 import { isLive, sessionSummary, telemetryProblem } from '../lib/live';
 import { href } from '../lib/route';
 import { useToast } from '../lib/toast';
-import type { BackupInfo, CloudStatus, Retention, SystemInfo, UpdateStatus } from '../lib/types';
+import type { BackupInfo, CloudStatus, RemotePC, Retention, SystemInfo, UpdateStatus } from '../lib/types';
 import { useLive } from '../lib/useLive';
 import { useLoad } from '../lib/useLoad';
 import { Button, buttonClass, Card, cx, fieldClass, Loading, Table, Td, Th, Tr } from '../components/ui';
@@ -250,7 +250,92 @@ function RemoteCard({ status, onChanged }: { status: CloudStatus; onChanged: () 
           </div>
         </div>
       </div>
+      {s.hasToken && <OtherPCs />}
     </Card>
+  );
+}
+
+// Gli altri PC con una copia su Turso. "Apri" scarica la copia più recente, se
+// quella già scaricata è vecchia o manca, e la apre in una nuova scheda in sola
+// lettura. L'elenco si chiede a Turso solo all'apertura della pagina o con
+// "Aggiorna", non a ogni modifica dei dati come le altre card.
+function OtherPCs() {
+  const { run } = useToast();
+  const [list, setList] = useState<RemotePC[] | null>(null);
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [opening, setOpening] = useState<string | null>(null);
+
+  const load = useCallback(() => {
+    setLoading(true);
+    setError('');
+    api.remotes()
+      .then(setList)
+      .catch((e: Error) => setError(e.message))
+      .finally(() => setLoading(false));
+  }, []);
+  useEffect(load, [load]);
+
+  function open(pc: RemotePC) {
+    // La scheda si apre subito, durante il clic: aperta dopo il download il
+    // browser la bloccherebbe come popup.
+    const tab = window.open('about:blank', '_blank');
+    setOpening(pc.id);
+    void run(async () => {
+      try {
+        if (pc.copy?.database !== pc.database) await api.downloadRemote(pc.id);
+      } catch (e) {
+        tab?.close();
+        throw e;
+      }
+      const url = `/remote/${pc.id}/`;
+      if (tab) tab.location.href = url;
+      else window.open(url, '_blank');
+      load();
+    }).finally(() => setOpening(null));
+  }
+
+  return (
+    <div className="mt-5 border-t border-line pt-4">
+      <div className="mb-2 flex items-center justify-between gap-3">
+        <h3 className="text-xs font-bold tracking-wider text-muted uppercase">Altri PC</h3>
+        <Button variant="ghost" size="sm" disabled={loading} onClick={load}>{loading ? 'Aggiorno…' : 'Aggiorna'}</Button>
+      </div>
+      {error ? (
+        <p className="text-sm text-accent">{error}</p>
+      ) : !list ? (
+        <p className="text-sm text-muted">Chiedo a Turso…</p>
+      ) : list.length === 0 ? (
+        <p className="text-sm text-muted">Nessun altro PC ha ancora caricato una copia.</p>
+      ) : (
+        <ul className="flex flex-col divide-y divide-line text-sm">
+          {list.map((pc) => {
+            const upToDate = pc.copy?.database === pc.database;
+            return (
+              <li key={pc.id} className="flex flex-wrap items-center justify-between gap-3 py-2">
+                <div className="min-w-0">
+                  <span className="font-semibold">{pc.name}</span>
+                  <span className="block text-xs text-muted">
+                    Caricata {formatDateTime(pc.uploadedAt)}
+                    {' · '}
+                    {!pc.copy ? 'non ancora scaricata' : upToDate
+                      ? `scaricata ${formatDateTime(pc.copy.downloadedAt)}`
+                      : 'su Turso c\'è una copia più recente'}
+                  </span>
+                </div>
+                <Button size="sm" disabled={opening !== null} onClick={() => open(pc)}>
+                  {opening === pc.id ? (upToDate ? 'Apro…' : 'Scarico…') : 'Apri'}
+                </Button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      <p className="mt-2 text-xs text-muted">
+        La copia si apre in una nuova scheda in sola lettura: il database di questo PC non viene toccato. Le
+        registrazioni dell'altro PC non sono comprese.
+      </p>
+    </div>
   );
 }
 

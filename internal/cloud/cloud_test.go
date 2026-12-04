@@ -25,7 +25,8 @@ type fakeTurso struct {
 	dbs      map[string][]byte // nome → file caricato (nil se creato e non ancora caricato)
 	created  []string
 	deleted  []string
-	failNext bool // il prossimo caricamento risponde con un errore
+	failNext bool              // il prossimo caricamento risponde con un errore
+	dumps    map[string]string // script di /dump già pronti, per nome; gli altri si generano dal file caricato
 }
 
 func (f *fakeTurso) names() []string {
@@ -91,6 +92,21 @@ func (f *fakeTurso) handler(t *testing.T) http.Handler {
 	mux.HandleFunc("POST /v1/organizations/me/databases/{name}/auth/tokens", auth(func(w http.ResponseWriter, r *http.Request) {
 		json.NewEncoder(w).Encode(map[string]string{"jwt": "db-token-" + r.PathValue("name")})
 	}))
+	mux.HandleFunc("GET /host/{host}/dump", func(w http.ResponseWriter, r *http.Request) {
+		name := strings.TrimSuffix(r.PathValue("host"), "-me.turso.io")
+		if r.Header.Get("Authorization") != "Bearer db-token-"+name {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		f.mu.Lock()
+		dump, ready := f.dumps[name]
+		data := f.dbs[name]
+		f.mu.Unlock()
+		if !ready {
+			dump = sqlDump(t, data)
+		}
+		io.WriteString(w, dump)
+	})
 	mux.HandleFunc("POST /host/{host}/v1/upload", func(w http.ResponseWriter, r *http.Request) {
 		name := strings.TrimSuffix(r.PathValue("host"), "-me.turso.io")
 		if r.Header.Get("Authorization") != "Bearer db-token-"+name {

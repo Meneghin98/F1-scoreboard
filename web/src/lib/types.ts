@@ -612,6 +612,25 @@ export interface CloudStatus {
   everyHours: number; // ore tra un controllo automatico e l'altro
 }
 
+// Copia del database di un altro PC scaricata su questo (vedi internal/cloud/remote.go).
+export interface RemoteCopy {
+  id: string;
+  name: string;
+  database: string; // copia su Turso da cui è stata scaricata
+  uploadedAt: string; // quando l'altro PC l'ha caricata (UTC)
+  downloadedAt: string; // quando è stata scaricata (UTC)
+  appVersion: string; // versione del programma sull'altro PC, vuota se di sviluppo
+}
+
+// Un altro PC con una copia su Turso.
+export interface RemotePC {
+  id: string;
+  name: string;
+  uploadedAt: string; // ultima copia caricata (UTC)
+  database: string; // nome dell'ultima copia su Turso
+  copy: RemoteCopy | null; // copia già scaricata, anche se meno recente
+}
+
 // Token null lascia quello salvato, '' lo cancella.
 export interface CloudConfigInput {
   name: string;

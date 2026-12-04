@@ -55,6 +55,7 @@ func newTestServerDir(t *testing.T) (*httptest.Server, *sql.DB, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(cloudManager.CloseCopies)
 	srv := httptest.NewServer(api.New(db, fstest.MapFS{}, liveService, backups, update.New(update.Options{Exe: filepath.Join(dir, "f1-scoreboard")}), cloudManager))
 	// I cleanup girano in ordine inverso: prima il server, poi il DB, poi la cartella temporanea.
 	t.Cleanup(func() { db.Close() })

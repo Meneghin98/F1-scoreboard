@@ -55,8 +55,8 @@ type Status struct {
 	Name       string      `json:"name"`
 	Org        string      `json:"org"`
 	HasToken   bool        `json:"hasToken"`
-	Enabled    bool        `json:"enabled"` // nome e token presenti: il caricamento è attivo
-	Phase      string      `json:"phase"`   // operazione in corso (Phase...), vuota se nessuna
+	Enabled    bool        `json:"enabled"`   // nome e token presenti: il caricamento è attivo
+	Phase      string      `json:"phase"`     // operazione in corso (Phase...), vuota se nessuna
 	CheckedAt  string      `json:"checkedAt"` // ultimo controllo, UTC come datetime('now') di SQLite
 	Error      string      `json:"error"`     // errore dell'ultimo controllo, vuoto se è andato bene
 	LastUpload *UploadInfo `json:"lastUpload"`
@@ -75,6 +75,7 @@ type Options struct {
 	DB         *sql.DB // database del server, da cui si fanno le copie
 	ConfigPath string  // file della configurazione (cloud.json)
 	TempDir    string  // cartella dei file temporanei: quella del database
+	RemoteDir  string  // cartella delle copie scaricate dagli altri PC, vuota per TempDir/remote
 	API        string  // URL base della Platform API, vuoto per quello di Turso (cambia nei test)
 	// DBURL dà l'indirizzo base dell'host di un database; nil per https://<hostname> (cambia nei test).
 	DBURL func(hostname string) string
@@ -91,6 +92,10 @@ type Manager struct {
 	done    chan struct{}
 
 	work sync.Mutex // un controllo o un caricamento alla volta
+
+	downloadMu sync.Mutex         // un download alla volta
+	copiesMu   sync.Mutex         // protegge copies
+	copies     map[string]*sql.DB // copie scaricate aperte, per ID del PC
 
 	mu     sync.Mutex // protegge cfg e status
 	cfg    Config
@@ -134,6 +139,7 @@ func (m *Manager) Status() Status {
 // ogni cambio di configurazione, finché ctx non viene annullato.
 func (m *Manager) Run(ctx context.Context) {
 	defer close(m.done)
+	defer m.CloseCopies()
 	defer m.wg.Wait()
 	defer m.cancel()
 	m.removeTemp()
@@ -335,12 +341,13 @@ func (m *Manager) upload(cfg Config, force bool) (*Upload, error) {
 	if err != nil {
 		return nil, err
 	}
-	if !force && cfg.Last != nil && cfg.Last.Hash == hash {
+	if !force && cfg.Last != nil && cfg.Last.Hash == hash && cfg.Last.Format == uploadFormat {
 		return nil, nil
 	}
 
 	m.setPhase(PhaseUploading)
-	if err := prepare(path); err != nil {
+	now := time.Now()
+	if err := prepare(path, cfg, now); err != nil {
 		return nil, fmt.Errorf("preparazione della copia: %w", err)
 	}
 	info, err := os.Stat(path)
@@ -361,7 +368,6 @@ func (m *Manager) upload(cfg Config, force bool) (*Upload, error) {
 		return nil, errors.New("l'organizzazione di Turso non ha gruppi: creane uno dalla dashboard di Turso")
 	}
 
-	now := time.Now()
 	name := remoteName(cfg.ID, now, cfg.Name)
 	db, err := t.createForUpload(ctx, org, name, groups[0].Name)
 	if err != nil {
@@ -379,7 +385,7 @@ func (m *Manager) upload(cfg Config, force bool) (*Upload, error) {
 			}
 		}
 	}()
-	token, err := t.dbToken(ctx, org, name)
+	token, err := t.dbToken(ctx, org, name, false)
 	if err != nil {
 		return nil, err
 	}
@@ -402,7 +408,7 @@ func (m *Manager) upload(cfg Config, force bool) (*Upload, error) {
 			}
 		}
 	}
-	return &Upload{At: now, Database: name, Hash: hash, SizeBytes: info.Size()}, nil
+	return &Upload{At: now, Database: name, Hash: hash, SizeBytes: info.Size(), Format: uploadFormat}, nil
 }
 
 // snapshot copia il database in un file temporaneo con VACUUM INTO: una
@@ -421,9 +427,10 @@ func (m *Manager) snapshot(ctx context.Context) (string, error) {
 	return path, nil
 }
 
-// prepare mette la copia nel formato che Turso accetta: pagine da 4096 byte,
-// niente auto_vacuum, journal in modalità WAL (con il WAL già riportato nel file).
-func prepare(path string) error {
+// prepare aggiunge alla copia la tabella remote_info (vedi infoTable) e la
+// mette nel formato che Turso accetta: pagine da 4096 byte, niente
+// auto_vacuum, journal in modalità WAL (con il WAL già riportato nel file).
+func prepare(path string, cfg Config, at time.Time) error {
 	db, err := sql.Open("sqlite", path)
 	if err != nil {
 		return err
@@ -435,6 +442,9 @@ func prepare(path string) error {
 		return err
 	}
 	if err := db.QueryRow("PRAGMA auto_vacuum").Scan(&autoVacuum); err != nil {
+		return err
+	}
+	if err := writeInfo(db, cfg, at); err != nil {
 		return err
 	}
 	if pageSize != 4096 || autoVacuum != 0 {

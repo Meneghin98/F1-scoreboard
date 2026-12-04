@@ -36,6 +36,9 @@ type Upload struct {
 	Database  string    `json:"database"`  // nome del database su Turso
 	Hash      string    `json:"hash"`      // SHA-256 della copia caricata: se non cambia non si ricarica
 	SizeBytes int64     `json:"sizeBytes"` // dimensione della copia caricata
+	// Format è il formato della copia (uploadFormat): con un formato nuovo si
+	// ricarica anche se il database non è cambiato.
+	Format int `json:"format"`
 }
 
 // enabled dice se il caricamento è attivo: servono il nome del PC e il token.

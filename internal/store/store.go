@@ -39,6 +39,13 @@ func Open(path string) (*sql.DB, error) {
 	return db, nil
 }
 
+// Version è la versione dello schema a cui Open porta il database: il numero
+// di migrazioni. Un database con una versione più alta viene da un programma più nuovo.
+func Version() int {
+	files, _ := fs.Glob(migrations, "migrations/*.sql")
+	return len(files)
+}
+
 // migrate esegue in ordine i file migrations/NNN_*.sql non ancora applicati.
 // La versione corrente è salvata in PRAGMA user_version: il file N-esimo
 // (in ordine alfabetico) porta il database alla versione N, quindi i file

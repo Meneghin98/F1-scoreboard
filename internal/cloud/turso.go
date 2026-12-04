@@ -116,13 +116,17 @@ func (t *turso) deleteDB(ctx context.Context, org, name string) error {
 }
 
 // dbToken crea un token per accedere a un database, valido per un giorno:
-// serve solo per l'operazione in corso.
-func (t *turso) dbToken(ctx context.Context, org, name string) (string, error) {
+// serve solo per l'operazione in corso. readOnly per scaricarlo soltanto.
+func (t *turso) dbToken(ctx context.Context, org, name string, readOnly bool) (string, error) {
 	var res struct {
 		JWT string `json:"jwt"`
 	}
+	access := "full-access"
+	if readOnly {
+		access = "read-only"
+	}
 	path := "/v1/organizations/" + url.PathEscape(org) + "/databases/" + url.PathEscape(name) +
-		"/auth/tokens?expiration=1d&authorization=full-access"
+		"/auth/tokens?expiration=1d&authorization=" + access
 	if err := t.do(ctx, http.MethodPost, path, nil, &res); err != nil {
 		return "", err
 	}
@@ -159,6 +163,34 @@ func (t *turso) upload(ctx context.Context, db remoteDB, dbToken, path string) e
 		return responseError(res)
 	}
 	return nil
+}
+
+// maxDumpSize limita lo script SQL scaricato, contro risposte sbagliate.
+const maxDumpSize = 1 << 30
+
+// dump scarica il contenuto di un database come script SQL (tabelle e dati).
+func (t *turso) dump(ctx context.Context, db remoteDB, dbToken string) (string, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, t.dbURL(db.Hostname)+"/dump", nil)
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("Authorization", "Bearer "+dbToken)
+	res, err := t.client.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		return "", responseError(res)
+	}
+	data, err := io.ReadAll(io.LimitReader(res.Body, maxDumpSize+1))
+	if err != nil {
+		return "", err
+	}
+	if len(data) > maxDumpSize {
+		return "", errors.New("la copia su Turso è troppo grande")
+	}
+	return string(data), nil
 }
 
 // do esegue una chiamata alla Platform API e decodifica la risposta in out (se non è nil).
