@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"f1-scoreboard/internal/backup"
+	"f1-scoreboard/internal/cloud"
 	"f1-scoreboard/internal/live"
 	"f1-scoreboard/internal/update"
 )
@@ -23,11 +24,12 @@ type Server struct {
 	live    *live.Service
 	backups *backup.Manager
 	updater *update.Updater
+	cloud   *cloud.Manager
 }
 
 // New restituisce l'handler HTTP completo: API sotto /api, file statici altrove.
-func New(db *sql.DB, static fs.FS, liveService *live.Service, backups *backup.Manager, updater *update.Updater) http.Handler {
-	s := &Server{db: db, live: liveService, backups: backups, updater: updater}
+func New(db *sql.DB, static fs.FS, liveService *live.Service, backups *backup.Manager, updater *update.Updater, cloudManager *cloud.Manager) http.Handler {
+	s := &Server{db: db, live: liveService, backups: backups, updater: updater, cloud: cloudManager}
 	mux := http.NewServeMux()
 
 	mux.Handle("GET /api/points", s.handle(s.getPoints))
@@ -91,6 +93,9 @@ func New(db *sql.DB, static fs.FS, liveService *live.Service, backups *backup.Ma
 	mux.Handle("POST /api/update/check", s.handle(s.checkUpdate))
 	mux.Handle("POST /api/update/download", s.handle(s.downloadUpdate))
 	mux.Handle("POST /api/update/install", s.handle(s.installUpdate))
+	mux.Handle("GET /api/cloud", s.handle(s.cloudStatus))
+	mux.Handle("PUT /api/cloud/config", s.handle(s.saveCloudConfig))
+	mux.Handle("POST /api/cloud/upload", s.handle(s.uploadCloud))
 
 	mux.Handle("/api/", s.handle(func(w http.ResponseWriter, r *http.Request) error {
 		return errorf(http.StatusNotFound, "Endpoint non trovato")

@@ -161,3 +161,29 @@ func TestDeleteUnfinished(t *testing.T) {
 		t.Errorf("risposta %+v", res)
 	}
 }
+
+// Database online: senza configurazione il caricamento è spento; il nome del
+// PC si salva anche senza token, ma non un nome che Turso non accetta.
+func TestCloudConfig(t *testing.T) {
+	srv, _, dir := newTestServerDir(t)
+	var st struct {
+		Name     string `json:"name"`
+		Enabled  bool   `json:"enabled"`
+		HasToken bool   `json:"hasToken"`
+		Error    string `json:"error"`
+	}
+	expectStatus(t, call(t, srv, "GET", "/cloud", nil, &st), 200, "stato")
+	if st.Enabled || st.Name != "" {
+		t.Fatalf("stato iniziale: %+v", st)
+	}
+	expectStatus(t, call(t, srv, "POST", "/cloud/upload", nil, nil), 409, "caricamento senza configurazione")
+	expectStatus(t, call(t, srv, "PUT", "/cloud/config", map[string]string{"name": "più bello"}, nil), 400, "nome non valido")
+	expectStatus(t, call(t, srv, "PUT", "/cloud/config", map[string]string{"name": "PC Casa"}, &st), 200, "solo nome")
+	if st.Name != "pc-casa" || st.Enabled || st.HasToken {
+		t.Fatalf("dopo il salvataggio del nome: %+v", st)
+	}
+	// La configurazione sta in un file accanto al database, non nel database.
+	if _, err := os.Stat(filepath.Join(dir, "cloud.json")); err != nil {
+		t.Fatal(err)
+	}
+}

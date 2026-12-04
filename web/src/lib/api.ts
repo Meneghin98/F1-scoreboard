@@ -1,5 +1,5 @@
 import type {
-  BackupInfo, LineupTournament, Player, PlayerProfile, Race, RaceType, RaceWithResults, ResultInput, ScoringRules, SessionRaceInput,
+  BackupInfo, CloudConfigInput, CloudStatus, LineupTournament, Player, PlayerProfile, Race, RaceType, RaceWithResults, ResultInput, ScoringRules, SessionRaceInput,
   SessionRecord, Settings, SettingsSaved, StandingsResponse, StatsResponse, SystemInfo, Tournament,
   ReplayFrame, ReplayInfo, RotationState, Track, TrackMap, TrackRecords, TrackSetup, UnfinishedDeleted, UpdateStatus,
 } from './types';
@@ -95,6 +95,9 @@ export const api = {
   downloadUpdate: () => request<UpdateStatus>('/update/download', 'POST'),
   installUpdate: () => request<void>('/update/install', 'POST'),
   backups: () => request<BackupInfo[]>('/backups'),
+  cloud: () => request<CloudStatus>('/cloud'),
+  saveCloudConfig: (config: CloudConfigInput) => request<CloudStatus>('/cloud/config', 'PUT', config),
+  uploadCloud: () => request<CloudStatus>('/cloud/upload', 'POST'),
   settings: () => request<Settings>('/settings'),
   saveSettings: (settings: Settings) => request<SettingsSaved>('/settings', 'PUT', settings),
 };

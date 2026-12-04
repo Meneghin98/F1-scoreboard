@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"f1-scoreboard/internal/backup"
+	"f1-scoreboard/internal/cloud"
 	"f1-scoreboard/internal/disk"
 	"f1-scoreboard/internal/update"
 	"f1-scoreboard/internal/version"
@@ -307,4 +308,39 @@ func (s *Server) saveSettings(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	return writeJSON(w, http.StatusOK, map[string]any{"recordings": retention, "deletedFiles": deleted, "freedBytes": freed})
+}
+
+// --- Database online (Turso) ----------------------------------------------
+
+// cloudStatus restituisce lo stato del database online: la pagina lo rilegge
+// spesso durante un caricamento.
+func (s *Server) cloudStatus(w http.ResponseWriter, r *http.Request) error {
+	return writeJSON(w, http.StatusOK, s.cloud.Status())
+}
+
+// saveCloudConfig salva nome del PC, organizzazione e token di Turso. Con nome
+// e token li verifica su Turso, poi il server controlla subito se caricare.
+func (s *Server) saveCloudConfig(w http.ResponseWriter, r *http.Request) error {
+	var in cloud.ConfigInput
+	if err := readJSON(r, &in); err != nil {
+		return err
+	}
+	if err := s.cloud.SetConfig(r.Context(), in); err != nil {
+		return errorf(http.StatusBadRequest, "%s", cloud.ErrorMessage(err))
+	}
+	return writeJSON(w, http.StatusOK, s.cloud.Status())
+}
+
+// uploadCloud carica subito il database, anche se non è cambiato, e risponde
+// senza aspettare: la pagina segue l'avanzamento nello stato.
+func (s *Server) uploadCloud(w http.ResponseWriter, r *http.Request) error {
+	switch err := s.cloud.UploadNow(); {
+	case errors.Is(err, cloud.ErrNotConfigured):
+		return errorf(http.StatusConflict, "Inserisci il nome del PC e il token di Turso per attivare il caricamento")
+	case errors.Is(err, cloud.ErrInProgress):
+		return errorf(http.StatusConflict, "È già in corso un caricamento")
+	case err != nil:
+		return err
+	}
+	return writeJSON(w, http.StatusAccepted, s.cloud.Status())
 }

@@ -599,6 +599,26 @@ export interface UpdateStatus {
   installHour: number; // ora (locale) del riavvio notturno che installa la versione scaricata
 }
 
+// Database online su Turso (vedi internal/cloud/cloud.go). Il token non arriva mai al browser.
+export interface CloudStatus {
+  name: string; // nome di questo PC, vuoto = caricamento spento
+  org: string; // organizzazione di Turso
+  hasToken: boolean;
+  enabled: boolean; // nome e token presenti: il caricamento è attivo
+  phase: '' | 'checking' | 'uploading'; // operazione in corso, vuota se nessuna
+  checkedAt: string; // ultimo controllo (UTC), vuoto se nessuno
+  error: string; // errore dell'ultimo controllo
+  lastUpload: { at: string; database: string; sizeBytes: number } | null; // ultimo caricamento riuscito (UTC)
+  everyHours: number; // ore tra un controllo automatico e l'altro
+}
+
+// Token null lascia quello salvato, '' lo cancella.
+export interface CloudConfigInput {
+  name: string;
+  org: string;
+  token: string | null;
+}
+
 // Backup automatico del database.
 export interface BackupInfo {
   name: string;

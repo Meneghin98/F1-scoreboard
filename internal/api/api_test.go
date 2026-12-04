@@ -18,6 +18,7 @@ import (
 
 	"f1-scoreboard/internal/api"
 	"f1-scoreboard/internal/backup"
+	"f1-scoreboard/internal/cloud"
 	"f1-scoreboard/internal/live"
 	"f1-scoreboard/internal/store"
 	"f1-scoreboard/internal/update"
@@ -50,7 +51,11 @@ func newTestServerDir(t *testing.T) (*httptest.Server, *sql.DB, string) {
 	}
 	liveService := live.NewService(db, live.Options{Dir: filepath.Join(dir, "sessions")})
 	backups := backup.New(db, dbPath, filepath.Join(dir, "backups"), 7)
-	srv := httptest.NewServer(api.New(db, fstest.MapFS{}, liveService, backups, update.New(update.Options{Exe: filepath.Join(dir, "f1-scoreboard")})))
+	cloudManager, err := cloud.New(cloud.Options{DB: db, ConfigPath: filepath.Join(dir, "cloud.json"), TempDir: dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(api.New(db, fstest.MapFS{}, liveService, backups, update.New(update.Options{Exe: filepath.Join(dir, "f1-scoreboard")}), cloudManager))
 	// I cleanup girano in ordine inverso: prima il server, poi il DB, poi la cartella temporanea.
 	t.Cleanup(func() { db.Close() })
 	t.Cleanup(srv.Close)
