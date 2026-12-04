@@ -505,6 +505,7 @@ export interface CareerStats {
   points: number; // somma dei punti nelle classifiche dei tornei
   tournaments: number;
   titles: number; // tornei terminati da primo
+  records: number; // record dei circuiti detenuti (giro più veloce in gara o in qualifica)
 }
 
 // Giro più veloce dei piloti su un circuito, dalle registrazioni.
@@ -561,6 +562,7 @@ export interface PlayerProfile {
     dnf: boolean;
     fastestLap: boolean;
   }[];
+  records: (TrackRecord & { kind: 'race' | 'qualifying' })[]; // record dei circuiti detenuti, nell'ordine del calendario
   rivals: (H2HPlayer & { ahead: number; behind: number })[];
 }
 

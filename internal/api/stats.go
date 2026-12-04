@@ -33,7 +33,8 @@ type CareerStats struct {
 	BestFinish  *int     `json:"bestFinish"` // miglior piazzamento in un Gran Premio
 	Points      int      `json:"points"`     // somma dei punti nelle classifiche dei tornei
 	Tournaments int      `json:"tournaments"`
-	Titles      int      `json:"titles"` // tornei terminati da primo in classifica
+	Titles      int      `json:"titles"`  // tornei terminati da primo in classifica
+	Records     int      `json:"records"` // record dei circuiti (giro più veloce in gara o in qualifica)
 }
 
 // TrackRecord è un giro più veloce dei piloti del segnapunti su un circuito.
@@ -56,6 +57,34 @@ type TrackRecords struct {
 	Track      string       `json:"track"`
 	Race       *TrackRecord `json:"race"`
 	Qualifying *TrackRecord `json:"qualifying"`
+}
+
+// PlayerRecord è un record di circuito detenuto da un pilota.
+type PlayerRecord struct {
+	TrackRecord
+	Kind string `json:"kind"` // "race" o "qualifying"
+}
+
+// recordsOf restituisce i record detenuti da ogni pilota, nell'ordine del calendario.
+func recordsOf(records []TrackRecords) map[int64][]PlayerRecord {
+	byPlayer := map[int64][]PlayerRecord{}
+	for _, t := range records {
+		if r := t.Race; r != nil {
+			byPlayer[r.PlayerID] = append(byPlayer[r.PlayerID], PlayerRecord{*r, "race"})
+		}
+		if r := t.Qualifying; r != nil {
+			byPlayer[r.PlayerID] = append(byPlayer[r.PlayerID], PlayerRecord{*r, "qualifying"})
+		}
+	}
+	return byPlayer
+}
+
+// countRecords aggiunge alla carriera dei piloti il numero di record detenuti.
+func countRecords(career []CareerStats, records []TrackRecords) {
+	byPlayer := recordsOf(records)
+	for i := range career {
+		career[i].Records = len(byPlayer[career[i].PlayerID])
+	}
 }
 
 // HeadToHead conta, per ogni coppia di piloti, le gare (GP e sprint) in cui
@@ -290,7 +319,7 @@ func (s *Server) lapRecords(tournamentID int64) (records []TrackRecords, bestLap
 	}
 	defer rows.Close()
 	bestLaps = map[int64][]TrackRecord{}
-	trackIndex := map[int]int{} // circuito, posizione in records
+	trackIndex := map[int]int{}       // circuito, posizione in records
 	seenPlayer := map[[2]int64]bool{} // circuito, pilota
 	for rows.Next() {
 		var r TrackRecord
@@ -383,6 +412,7 @@ func (s *Server) getStats(w http.ResponseWriter, r *http.Request) error {
 	}
 	// Scelto un solo torneo, anche "Nessun torneo", i punti sono quelli della sua classifica.
 	career := d.career(d.standings(tournamentID != 0))
+	countRecords(career, records)
 	return writeJSON(w, http.StatusOK, map[string]any{
 		"career":     career,
 		"records":    records,
@@ -472,6 +502,11 @@ func (s *Server) getPlayerStats(w http.ResponseWriter, r *http.Request) error {
 	}
 	standings := d.standings(false)
 	career := d.career(standings)
+	countRecords(career, records)
+	mine := recordsOf(records)[id]
+	if mine == nil {
+		mine = []PlayerRecord{}
+	}
 
 	profile := struct {
 		Player      Player             `json:"player"`
@@ -479,11 +514,12 @@ func (s *Server) getPlayerStats(w http.ResponseWriter, r *http.Request) error {
 		Tournaments []PlayerTournament `json:"tournaments"`
 		BestLaps    []map[string]any   `json:"bestLaps"`
 		Recent      []RecentResult     `json:"recent"`
+		Records     []PlayerRecord     `json:"records"` // record dei circuiti detenuti, nell'ordine del calendario
 		Rivals      []Rival            `json:"rivals"`
-	}{Player: d.players[id], Tournaments: []PlayerTournament{}, BestLaps: []map[string]any{}, Recent: []RecentResult{}, Rivals: []Rival{}}
+	}{Player: d.players[id], Tournaments: []PlayerTournament{}, BestLaps: []map[string]any{}, Recent: []RecentResult{}, Records: mine, Rivals: []Rival{}}
 
 	p := d.players[id]
-	profile.Career = CareerStats{PlayerID: id, Name: p.Name, Team: p.Team, Color: p.Color}
+	profile.Career = CareerStats{PlayerID: id, Name: p.Name, Team: p.Team, Color: p.Color, Records: len(mine)}
 	for _, c := range career {
 		if c.PlayerID == id {
 			profile.Career = c
@@ -509,12 +545,8 @@ func (s *Server) getPlayerStats(w http.ResponseWriter, r *http.Request) error {
 
 	// Migliori giri per circuito, segnando quelli che sono record in gara o in qualifica.
 	isRecord := map[int64]bool{} // sessione di registrazione, per i giri del pilota
-	for _, rec := range records {
-		for _, r := range []*TrackRecord{rec.Race, rec.Qualifying} {
-			if r != nil && r.PlayerID == id {
-				isRecord[r.SessionID] = true
-			}
-		}
+	for _, r := range mine {
+		isRecord[r.SessionID] = true
 	}
 	for _, lap := range bestLaps[id] {
 		profile.BestLaps = append(profile.BestLaps, map[string]any{

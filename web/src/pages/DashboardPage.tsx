@@ -156,6 +156,7 @@ export function DashboardPage({ tournaments }: { tournaments: Tournament[] }) {
             <StatLeader label="Vittorie" career={stats.career} pick={(c) => c.wins} />
             <StatLeader label="Pole" career={stats.career} pick={(c) => c.poles} />
             <StatLeader label="Giri veloci" career={stats.career} pick={(c) => c.fastestLaps} />
+            <StatLeader label="Record" career={stats.career} pick={(c) => c.records} />
           </ul>
         ) : (
           <p className="text-muted">Le statistiche compaiono dopo le prime gare.</p>

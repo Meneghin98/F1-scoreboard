@@ -61,6 +61,7 @@ function CareerCard({ career, single }: { career: CareerStats[]; single: boolean
             <Th num>Podi</Th>
             <Th num title="Qualifiche vinte">Pole</Th>
             <Th num title="Giri più veloci nei Gran Premi">Giri veloci</Th>
+            <Th num title="Record dei circuiti detenuti, in gara e in qualifica">Record</Th>
             <Th num title="Sprint vinte su quelle corse">Sprint</Th>
             <Th num>Ritiri</Th>
             <Th num title="Media dei piazzamenti nei Gran Premi finiti">Media</Th>
@@ -83,6 +84,7 @@ function CareerCard({ career, single }: { career: CareerStats[]; single: boolean
               <Td num>{c.podiums}</Td>
               <Td num>{c.poles}</Td>
               <Td num className={cx(c.fastestLaps > 0 && 'text-purple-400')}>{c.fastestLaps}</Td>
+              <Td num className={cx(c.records > 0 && 'text-purple-400')}>{c.records}</Td>
               <Td num className="text-muted">{c.sprintWins}/{c.sprints}</Td>
               <Td num>{c.dnf}</Td>
               <Td num>{c.avgFinish === null ? '–' : c.avgFinish.toLocaleString('it-IT', { maximumFractionDigits: 1 })}</Td>
