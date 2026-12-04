@@ -12,7 +12,7 @@ import { href } from '../lib/route';
 import { DriverBadges } from '../components/DriverBadges';
 import { DuelCard } from '../components/DuelCard';
 import { LiveDot } from '../components/LiveBadge';
-import { LineupSection, LineupSummary, lineupNeedsAttention, SavedLineupCard, useLineupSummary } from '../components/LineupSection';
+import { LineupSection, LineupSummary, lineupNeedsAttention, SavedLineupToast, useLineupSummary } from '../components/LineupSection';
 import { NextPair } from '../components/NextPair';
 import { PlayerCarCard } from '../components/PlayerCarCard';
 import { PositionsGained } from '../components/PositionsGained';
@@ -30,9 +30,9 @@ export function LivePage() {
   const [summary, setEditing] = useLineupSummary(live?.lineup?.stage);
 
   if (!live) return <Empty>Connessione al server in corso…</Empty>;
-  // L'ultima sessione salvata resta in vista anche quando il gioco è già passato alla successiva.
+  // L'ultima sessione salvata resta in vista (in un toast) anche quando il gioco è già passato alla successiva.
   const saved = live.lastSaved && live.lastSaved.sessionId !== live.lineup?.sessionId
-    ? <SavedLineupCard saved={live.lastSaved} />
+    ? <SavedLineupToast key={live.lastSaved.sessionId} saved={live.lastSaved} />
     : null;
   // Tra una sessione e l'altra: chi prende i controller al prossimo Gran Premio.
   const nextPair = <NextPair rotation={live.rotation} />;

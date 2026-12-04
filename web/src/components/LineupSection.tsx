@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { api } from '../lib/api';
 import { formatClock } from '../lib/format';
 import { teamColor } from '../lib/live';
@@ -6,7 +6,7 @@ import { href } from '../lib/route';
 import { useToast } from '../lib/toast';
 import type { Lineup, LineupCar, LineupStage, Player, SavedLineup } from '../lib/types';
 import { useLoad } from '../lib/useLoad';
-import { Button, Card, cx, dnfClass, fieldSmClass, rankClass } from './ui';
+import { Button, cx, dnfClass, fieldSmClass, rankClass } from './ui';
 
 function title({ stage, kind }: Lineup): string {
   if (stage === 'drivers') return 'Chi guida?';
@@ -167,12 +167,24 @@ function Countdown({ lineup: { stage, kind, secondsLeft } }: { lineup: Lineup })
     : <>Piloti modificati: si salvano quando parte la sessione successiva, o subito con "Salva ora"</>;
 }
 
+// Quanto resta aperto il riepilogo dell'ultima sessione salvata, se non lo si tocca.
+const SAVED_TOAST_SECONDS = 60;
+// Ultima sessione di cui si è già mostrato il riepilogo: ricaricando la pagina non ricompare.
+const SAVED_TOAST_KEY = 'savedLineupToast';
+
 // L'ultima sessione salvata, mostrata quando nel gioco si è già passati alla
-// successiva: dice dove è finita e permette di correggerne i piloti.
-export function SavedLineupCard({ saved }: { saved: SavedLineup }) {
+// successiva: dice dove è finita e permette di correggerne i piloti. È un toast
+// che si chiude da solo quando la barra in fondo si svuota; tenendoci sopra il
+// mouse, o scegliendo un pilota, la barra si ferma. Va montato con key={sessionId}.
+export function SavedLineupToast({ saved }: { saved: SavedLineup }) {
   const { run, toast } = useToast();
   const { data: players } = useLoad(() => api.players(), []);
   const { sessionId, cars, tournament, kind } = saved;
+  const [open, setOpen] = useState(() => localStorage.getItem(SAVED_TOAST_KEY) !== String(sessionId));
+
+  useEffect(() => {
+    localStorage.setItem(SAVED_TOAST_KEY, String(sessionId));
+  }, [sessionId]);
 
   function choose(car: LineupCar, playerId: number | null) {
     void run(async () => {
@@ -181,24 +193,53 @@ export function SavedLineupCard({ saved }: { saved: SavedLineup }) {
     });
   }
 
+  if (!open) return null;
   return (
-    <Card>
-      <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="font-bold">{saved.track} · {saved.session}</h2>
-        <span className="text-sm text-muted">
-          {tournament && <>Salvata in <span className="font-semibold text-fg">{tournament.name}</span></>}
-          {kind !== 'race' && ' · non assegna punti'}
-        </span>
+    <section
+      aria-label="Ultima sessione salvata"
+      className={cx(
+        'group fixed right-4 bottom-4 z-40 w-[min(38rem,calc(100vw-2rem))] overflow-hidden rounded-md',
+        'border border-l-4 border-line border-l-accent bg-surface-2 shadow-xl shadow-black/40',
+        'transition-[opacity,translate] duration-300 starting:translate-y-2 starting:opacity-0',
+      )}
+    >
+      <div className="p-4">
+        <div className="mb-3 flex items-start justify-between gap-3">
+          <div>
+            <h2 className="font-bold">{saved.track} · {saved.session}</h2>
+            <p className="text-sm text-muted">
+              {tournament && <>Salvata in <span className="font-semibold text-fg">{tournament.name}</span></>}
+              {kind !== 'race' && ' · non assegna punti'}
+            </p>
+          </div>
+          <button
+            type="button"
+            className="-mt-1 -mr-1 rounded px-2 text-xl leading-none text-muted hover:text-fg"
+            aria-label="Chiudi"
+            onClick={() => setOpen(false)}
+          >
+            ×
+          </button>
+        </div>
+        <CarList
+          cars={cars}
+          results
+          player={(car) => <PlayerSelect car={car} players={players} onChange={(id) => choose(car, id)} />}
+        />
+        <p className="mt-3 text-xs text-muted">
+          Si può correggere anche più tardi dalla pagina <a className="underline" href={href('recordings')}>Registrazioni</a>.
+        </p>
       </div>
-      <CarList
-        cars={cars}
-        results
-        player={(car) => <PlayerSelect car={car} players={players} onChange={(id) => choose(car, id)} />}
+      {/* Il tempo che resta prima della chiusura: si ferma finché ci si lavora sopra. */}
+      <div
+        className={cx(
+          'h-1 origin-left animate-countdown-bar bg-accent',
+          'group-focus-within:[animation-play-state:paused] group-hover:[animation-play-state:paused]',
+        )}
+        style={{ animationDuration: `${SAVED_TOAST_SECONDS}s` }}
+        onAnimationEnd={() => setOpen(false)}
       />
-      <p className="mt-3 text-sm text-muted">
-        Si può correggere anche più tardi dalla pagina <a className="underline" href={href('recordings')}>Registrazioni</a>.
-      </p>
-    </Card>
+    </section>
   );
 }
 

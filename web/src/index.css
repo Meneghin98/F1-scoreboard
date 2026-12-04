@@ -17,6 +17,17 @@
   --color-bronze: #b0703c;
   --color-sprint: #ffc940;
   --color-sprint-bg: #3b2a00;
+
+  /* Barra che si svuota da destra a sinistra: la durata la sceglie chi la usa. */
+  --animate-countdown-bar: countdown-bar linear forwards;
+  @keyframes countdown-bar {
+    from {
+      transform: scaleX(1);
+    }
+    to {
+      transform: scaleX(0);
+    }
+  }
 }
 
 @layer base {
