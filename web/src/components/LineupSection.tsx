@@ -156,8 +156,8 @@ export function LineupSection({ lineup, onDone }: { lineup: Lineup; onDone: () =
 
 function Countdown({ lineup: { stage, kind, secondsLeft } }: { lineup: Lineup }) {
   if (stage === 'drivers') {
-    // Fuori dalla gara non c'è una partenza: la scelta si chiude al secondo giro.
-    const start = kind === 'race' ? 'alla partenza' : "all'inizio del secondo giro";
+    // Fuori dalla gara non c'è una partenza: la scelta si chiude quando le auto si muovono.
+    const start = kind === 'race' ? 'alla partenza' : "appena un'auto esce dal garage";
     return secondsLeft !== null
       ? <>Conferma automatica tra <b className="text-fg tabular-nums">{formatClock(secondsLeft)}</b> o {start}</>
       : <>Conferma automatica {start}</>;
