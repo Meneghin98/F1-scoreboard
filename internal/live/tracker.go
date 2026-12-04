@@ -306,6 +306,25 @@ func (t *Tracker) RaceStarted() bool {
 	return false
 }
 
+// movingSpeed è la velocità (km/h) oltre la quale un'auto dei giocatori si sta muovendo.
+const movingSpeed = 10
+
+// CarsMoving dice se un'auto dei giocatori si sta muovendo: in qualifica e
+// nelle prove non c'è una partenza, si esce dal garage quando si vuole. In gara
+// le auto restano ferme in griglia fino allo spegnimento dei semafori.
+func (t *Tracker) CarsMoving() bool {
+	c := t.carTelemetry
+	if c == nil {
+		return false
+	}
+	for _, idx := range []uint8{t.header.PlayerCarIndex, t.header.SecondaryPlayerCarIndex} {
+		if int(idx) < len(c.Cars) && c.Cars[idx].Speed > movingSpeed {
+			return true
+		}
+	}
+	return false
+}
+
 // aero dice se l'auto i ha l'ala mobile aperta e se sta usando la potenza extra
 // per sorpassare: con il regolamento 2026 è l'Overtake Mode, prima la modalità
 // "sorpasso" dell'ERS.

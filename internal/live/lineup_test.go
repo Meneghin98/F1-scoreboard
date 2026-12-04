@@ -341,3 +341,26 @@ func TestSessionKindSQL(t *testing.T) {
 		}
 	}
 }
+
+// In qualifica e nelle prove non c'è la partenza: la scelta dei piloti si
+// chiude appena un'auto dei giocatori si muove, anche quella del secondo controller.
+func TestCarsMoving(t *testing.T) {
+	tr := Tracker{header: telemetry.Header{PlayerCarIndex: 0, SecondaryPlayerCarIndex: 255}}
+	if tr.CarsMoving() {
+		t.Fatal("in movimento senza telemetria")
+	}
+	tr.carTelemetry = &telemetry.CarTelemetry{Cars: make([]telemetry.CarTelemetryData, 22)}
+	tr.carTelemetry.Cars[5].Speed = 200 // un'auto del gioco, non dei giocatori
+	if tr.CarsMoving() {
+		t.Fatal("in movimento per un'auto che non è dei giocatori")
+	}
+	tr.carTelemetry.Cars[0].Speed = movingSpeed
+	if tr.CarsMoving() {
+		t.Fatal("in movimento a passo d'uomo")
+	}
+	tr.header.SecondaryPlayerCarIndex = 3
+	tr.carTelemetry.Cars[3].Speed = 60
+	if !tr.CarsMoving() {
+		t.Fatal("ferma con il secondo giocatore in pista")
+	}
+}

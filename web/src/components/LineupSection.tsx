@@ -68,7 +68,7 @@ function choicesFor(cars: LineupCar[], car: LineupCar, playerId: number | null):
 }
 
 // Chi tiene in mano i controller: il gioco non lo sa, quindi lo si sceglie qui.
-// Senza interventi il server conferma da solo (alla partenza o dopo 5 minuti)
+// Senza interventi il server conferma da solo (appena le auto si muovono o dopo 5 minuti)
 // e a fine sessione salva i risultati nel torneo in corso o in "Nessun torneo".
 // Vale per tutte le sessioni del weekend; prove libere e qualifiche non danno punti.
 // È la parte bassa della scheda della sessione; onDone richiude la scelta già confermata.
