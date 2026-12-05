@@ -163,7 +163,7 @@ function RaceCell({ standing, race, playersMode }: { standing: Standing; race: R
       {r.bonus > 0 && (
         <span className={cx('ml-1 text-[10px] font-bold', pole ? 'text-gold' : 'text-purple-400')}>{pole ? 'POLE' : 'GV'}</span>
       )}
-      {r.win_bonus > 0 && <span className="ml-1 text-[10px] font-bold text-accent-text" title="Vittoria davanti alla IA">P1</span>}
+      {r.win_bonus > 0 && <span className="ml-1 text-[10px] font-bold text-danger-text" title="Vittoria davanti alla IA">P1</span>}
     </Td>
   );
 }

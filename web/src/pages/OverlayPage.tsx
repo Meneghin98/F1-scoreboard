@@ -85,7 +85,7 @@ function TowerRow({ driver: d, session, fastest }: { driver: LiveDriver; session
       <span className={cx('flex min-w-0 flex-1 items-center gap-[0.35em]', player ? 'font-extrabold' : 'font-semibold')}>
         <span className="truncate">{name}</span>
         {d.controller > 0 && (
-          <span className="flex shrink-0 items-center gap-[0.25em] text-[0.7em] font-extrabold text-accent-text">
+          <span className="flex shrink-0 items-center gap-[0.25em] text-[0.7em] font-extrabold text-danger-text">
             <ColorDot color={d.playerColor} className="size-[0.8em]" />
             {controllerLabel(d.controller)}
           </span>

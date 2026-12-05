@@ -505,6 +505,7 @@ export interface CareerStats {
   points: number; // somma dei punti nelle classifiche dei tornei
   tournaments: number;
   titles: number; // tornei terminati da primo
+  records: number; // record dei circuiti detenuti (giro più veloce in gara o in qualifica)
 }
 
 // Giro più veloce dei piloti su un circuito, dalle registrazioni.
@@ -561,6 +562,7 @@ export interface PlayerProfile {
     dnf: boolean;
     fastestLap: boolean;
   }[];
+  records: (TrackRecord & { kind: 'race' | 'qualifying' })[]; // record dei circuiti detenuti, nell'ordine del calendario
   rivals: (H2HPlayer & { ahead: number; behind: number })[];
 }
 
@@ -597,6 +599,45 @@ export interface UpdateStatus {
   size: number; // byte dell'eseguibile da scaricare, 0 se non si sa
   downloaded: number; // byte già scaricati durante un download
   installHour: number; // ora (locale) del riavvio notturno che installa la versione scaricata
+}
+
+// Database online su Turso (vedi internal/cloud/cloud.go). Il token non arriva mai al browser.
+export interface CloudStatus {
+  name: string; // nome di questo PC, vuoto = caricamento spento
+  org: string; // organizzazione di Turso
+  hasToken: boolean;
+  enabled: boolean; // nome e token presenti: il caricamento è attivo
+  phase: '' | 'checking' | 'uploading'; // operazione in corso, vuota se nessuna
+  checkedAt: string; // ultimo controllo (UTC), vuoto se nessuno
+  error: string; // errore dell'ultimo controllo
+  lastUpload: { at: string; database: string; sizeBytes: number } | null; // ultimo caricamento riuscito (UTC)
+  everyHours: number; // ore tra un controllo automatico e l'altro
+}
+
+// Copia del database di un altro PC scaricata su questo (vedi internal/cloud/remote.go).
+export interface RemoteCopy {
+  id: string;
+  name: string;
+  database: string; // copia su Turso da cui è stata scaricata
+  uploadedAt: string; // quando l'altro PC l'ha caricata (UTC)
+  downloadedAt: string; // quando è stata scaricata (UTC)
+  appVersion: string; // versione del programma sull'altro PC, vuota se di sviluppo
+}
+
+// Un altro PC con una copia su Turso.
+export interface RemotePC {
+  id: string;
+  name: string;
+  uploadedAt: string; // ultima copia caricata (UTC)
+  database: string; // nome dell'ultima copia su Turso
+  copy: RemoteCopy | null; // copia già scaricata, anche se meno recente
+}
+
+// Token null lascia quello salvato, '' lo cancella.
+export interface CloudConfigInput {
+  name: string;
+  org: string;
+  token: string | null;
 }
 
 // Backup automatico del database.

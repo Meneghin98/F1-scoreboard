@@ -212,7 +212,7 @@ function ReplayPlayer({ sessionId, info }: { sessionId: number; info: ReplayInfo
           onSeek={seek}
           onDrag={(active) => (dragging.current = active)}
         />
-        {error && <p className="text-sm text-accent-text">Errore nel caricamento del replay: {error}</p>}
+        {error && <p className="text-sm text-danger-text">Errore nel caricamento del replay: {error}</p>}
       </Card>
 
       <ReplayBoard frame={frame} sessionId={sessionId} mapPoints={info.mapPoints} />
@@ -224,12 +224,12 @@ function ReplayPlayer({ sessionId, info }: { sessionId: number; info: ReplayInfo
 // Messaggi segnati sulla timeline e loro colore (come l'etichetta nella direzione
 // gara). Sorpassi e DRS sono troppo frequenti: restano solo nell'elenco.
 const MARKER_CLASS: Partial<Record<RaceEventKind, string>> = {
-  penalty: 'bg-accent-text',
+  penalty: 'bg-danger-text',
   collision: 'bg-orange-400',
   fastestLap: 'bg-purple-400',
-  retirement: 'bg-accent-text',
+  retirement: 'bg-danger-text',
   safetyCar: 'bg-sprint',
-  redFlag: 'bg-accent-text',
+  redFlag: 'bg-danger-text',
   flag: 'bg-fg',
   flashback: 'bg-muted',
 };

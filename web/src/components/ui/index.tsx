@@ -28,7 +28,7 @@ export function buttonClass(variant: ButtonProps['variant'] = 'primary', size: B
     'inline-flex cursor-pointer items-center justify-center rounded-md border font-semibold',
     'disabled:cursor-default disabled:opacity-50',
     'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent',
-    variant === 'primary' && 'border-transparent bg-accent text-white hover:brightness-110',
+    variant === 'primary' && 'border-transparent bg-accent text-on-accent hover:brightness-110',
     variant === 'ghost' && 'border-line text-muted hover:border-muted hover:text-fg',
     size === 'md' ? 'px-4 py-2' : 'h-8 px-3 text-sm',
   );
@@ -61,8 +61,8 @@ export function Switch({ checked, onChange, label, title, className }: {
     >
       <span className={cx('relative h-5 w-9 shrink-0 rounded-full transition-colors', checked ? 'bg-accent' : 'bg-line')}>
         <span className={cx(
-          'absolute top-0.5 left-0.5 size-4 rounded-full bg-white shadow transition-transform',
-          checked && 'translate-x-4',
+          'absolute top-0.5 left-0.5 size-4 rounded-full shadow transition-transform',
+          checked ? 'translate-x-4 bg-on-accent' : 'bg-white',
         )} />
       </span>
       <span className={checked ? 'text-fg' : 'text-muted'}>{label}</span>
@@ -168,7 +168,7 @@ export function rankClass(position: number | null): string {
   return cx('w-10 font-extrabold', position !== null && colors[position]);
 }
 
-export const dnfClass = 'font-bold text-accent-text';
+export const dnfClass = 'font-bold text-danger-text';
 export { Dialog } from './Dialog';
 
 // Barra in cima a una pagina, fuori dalle card e uguale in tutte le pagine:

@@ -224,7 +224,7 @@ function RecordingCard({ session: s, players, onAssign, onDelete, onPlayerChange
             )}
           </p>
           {s.deleteAt && (
-            <p className="mt-1 text-sm text-accent-text">
+            <p className="mt-1 text-sm text-danger-text">
               Senza classifica finale: verrà eliminata {formatDateTime(s.deleteAt)}, a meno che non la assegni a un torneo.
             </p>
           )}

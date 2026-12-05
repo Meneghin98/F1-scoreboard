@@ -187,13 +187,13 @@ function TvStandings({ session, drivers }: { session: LiveSession; drivers: Live
                 <span className="min-w-0 shrink-[10] truncate text-[0.75em] font-normal text-muted">{d.name}</span>
               )}
               {d.controller > 0 && (
-                <span className="inline-flex shrink-0 items-center gap-1 text-[0.7em] font-bold text-accent-text">
+                <span className="inline-flex shrink-0 items-center gap-1 text-[0.7em] font-bold text-danger-text">
                   <ColorDot color={d.playerColor} />
                   {controllerLabel(d.controller)}
                 </span>
               )}
               <DriverBadges driver={d} fastestLap={!!d.bestLapMs && d.bestLapMs === fastest} />
-              {d.penaltiesSec > 0 && <span className="shrink-0 text-[0.7em] font-bold text-accent-text">+{d.penaltiesSec}s</span>}
+              {d.penaltiesSec > 0 && <span className="shrink-0 text-[0.7em] font-bold text-danger-text">+{d.penaltiesSec}s</span>}
             </span>
             <span className="tabular-nums text-muted">{gap}</span>
             {d.tyre && (

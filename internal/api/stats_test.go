@@ -76,6 +76,7 @@ func TestStats(t *testing.T) {
 			DNF         int      `json:"dnf"`
 			AvgFinish   *float64 `json:"avgFinish"`
 			Points      int      `json:"points"`
+			Records     int      `json:"records"`
 		} `json:"career"`
 		Records []struct {
 			Track      string     `json:"track"`
@@ -95,10 +96,10 @@ func TestStats(t *testing.T) {
 	}
 	luca, simone := stats.Career[0], stats.Career[1]
 	if simone.Name != "Simone" || simone.Races != 2 || simone.Wins != 1 || simone.Podiums != 1 || simone.Poles != 1 ||
-		simone.FastestLaps != 1 || simone.DNF != 1 || simone.Points != 25 || *simone.AvgFinish != 1 {
+		simone.FastestLaps != 1 || simone.DNF != 1 || simone.Points != 25 || *simone.AvgFinish != 1 || simone.Records != 1 {
 		t.Errorf("Simone %+v", simone)
 	}
-	if luca.Points != 18+15 || luca.Podiums != 2 || *luca.AvgFinish != 2.5 {
+	if luca.Points != 18+15 || luca.Podiums != 2 || *luca.AvgFinish != 2.5 || luca.Records != 1 {
 		t.Errorf("Luca %+v", luca)
 	}
 	if len(stats.Records) != 1 || stats.Records[0].Track != "Italia – Monza" ||
@@ -136,8 +137,14 @@ func TestStats(t *testing.T) {
 
 	var profile struct {
 		Career struct {
-			Wins int `json:"wins"`
+			Wins    int `json:"wins"`
+			Records int `json:"records"`
 		} `json:"career"`
+		Records []struct {
+			Track string `json:"track"`
+			Kind  string `json:"kind"`
+			LapMS int    `json:"lapMs"`
+		} `json:"records"`
 		Tournaments []struct {
 			Name string `json:"name"`
 			Rank int    `json:"rank"`
@@ -161,6 +168,10 @@ func TestStats(t *testing.T) {
 		len(profile.Recent) != 3 || len(profile.Rivals) != 1 || profile.Rivals[0].Ahead != 1 || profile.Rivals[0].Behind != 1 {
 		t.Errorf("profilo %+v", profile)
 	}
+	// Simone ha il record in qualifica a Monza, non quello in gara né il giro più veloce in prova.
+	if r := profile.Records; profile.Career.Records != 1 || len(r) != 1 || r[0].Track != "Italia – Monza" || r[0].Kind != "qualifying" || r[0].LapMS != 80100 {
+		t.Errorf("record di Simone %d %+v", profile.Career.Records, r)
+	}
 	expectStatus(t, call(t, srv, "GET", "/players/99/stats", nil, nil), 404, "pilota inesistente")
 
 	// Statistiche di un solo torneo: un secondo torneo con una gara vinta da Luca.
@@ -182,7 +193,7 @@ func TestStats(t *testing.T) {
 	call(t, srv, "GET", fmt.Sprintf("/stats?tournament=%d", trophy.ID), nil, &stats)
 	// Il record di Monza è di una gara della Coppa: nel Trofeo non conta.
 	if len(stats.Career) != 2 || stats.Career[0].Name != "Luca" || stats.Career[0].Wins != 1 || stats.Career[0].Races != 1 ||
-		len(stats.Records) != 0 || len(stats.HeadToHead.Players) != 2 || stats.HeadToHead.Ahead[0][1] != 1 {
+		len(stats.Records) != 0 || stats.Career[0].Records != 0 || len(stats.HeadToHead.Players) != 2 || stats.HeadToHead.Ahead[0][1] != 1 {
 		t.Errorf("statistiche del Trofeo %+v %+v %+v", stats.Career, stats.Records, stats.HeadToHead)
 	}
 	call(t, srv, "GET", "/stats", nil, &stats)

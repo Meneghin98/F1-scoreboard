@@ -28,6 +28,7 @@ export function PlayerPage({ playerId }: { playerId: number }) {
           <Tile label="Podi" value={c.podiums} />
           <Tile label="Pole" value={c.poles} />
           <Tile label="Giri veloci" value={c.fastestLaps} />
+          <Tile label="Record" value={c.records} />
           <Tile label="Gran Premi" value={c.races} />
           <Tile label="Ritiri" value={c.dnf} />
           <Tile
@@ -72,7 +73,7 @@ export function PlayerPage({ playerId }: { playerId: number }) {
                       </a>
                     </Td>
                     <Td num className={cx(r.ahead > r.behind && 'font-bold text-green-400')}>{r.ahead}</Td>
-                    <Td num className={cx(r.behind > r.ahead && 'font-bold text-accent-text')}>{r.behind}</Td>
+                    <Td num className={cx(r.behind > r.ahead && 'font-bold text-danger-text')}>{r.behind}</Td>
                   </Tr>
                 ))}
               </tbody>
@@ -80,6 +81,27 @@ export function PlayerPage({ playerId }: { playerId: number }) {
           ) : <p className="text-sm text-muted">Nessuna gara corsa con altri piloti.</p>}
         </Section>
       </div>
+
+      {p.records.length > 0 && (
+        <Section title={`Record dei circuiti (${p.records.length})`}>
+          <Table>
+            <thead><tr><Th>Circuito</Th><Th>Record</Th><Th num>Tempo</Th><Th>Sessione</Th><Th /></tr></thead>
+            <tbody>
+              {p.records.map((r) => (
+                <Tr key={`${r.trackId}-${r.kind}`}>
+                  <Td>{r.track}</Td>
+                  <Td>{r.kind === 'race' ? 'In gara' : 'In qualifica'}</Td>
+                  <Td num className="font-bold text-purple-400">{formatLapTime(r.lapMs)}</Td>
+                  <Td className="text-sm text-muted">{r.sessionType} · {formatUtcDate(r.date)}</Td>
+                  <Td className="text-right">
+                    <a href={href('replay', r.sessionId)} className={buttonClass('ghost', 'sm')}>▶ Replay</a>
+                  </Td>
+                </Tr>
+              ))}
+            </tbody>
+          </Table>
+        </Section>
+      )}
 
       <Section title="Migliori giri">
         {p.bestLaps.length ? (

@@ -1,6 +1,7 @@
 import { LiveBadge } from './components/LiveBadge';
 import { cx, Empty, Loading } from './components/ui';
-import { api } from './lib/api';
+import { api, remoteId } from './lib/api';
+import { formatDateTime } from './lib/format';
 import { TEAMS } from './lib/f1';
 import {
   href, NAV_VIEWS, previousView, STANDALONE_VIEWS, useView, useViewParam, VIEW_LABELS, VIEW_PARENT, type View,
@@ -34,6 +35,22 @@ function ActiveTournament({ tournaments }: { tournaments: Tournament[] | null })
     >
       {active ? <>Torneo in corso: <span className="font-semibold text-fg">{active.name}</span></> : 'Nessun torneo in corso'}
     </a>
+  );
+}
+
+// Nella scheda che consulta la copia di un altro PC: da dove vengono i dati,
+// che sono in sola lettura, e il collegamento alla stessa pagina con i dati di questo PC.
+function RemoteBanner() {
+  const { data: source } = useLoad(api.source, []);
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-accent/60 bg-accent/10 px-6 py-2 text-sm">
+      <span>
+        Stai consultando i dati di <span className="font-semibold">{source?.name ?? 'un altro PC'}</span>
+        {source && <span className="text-muted"> · caricati {formatDateTime(source.uploadedAt)}</span>}
+        <span className="text-muted"> · sola lettura</span>
+      </span>
+      <a href={`/${location.hash}`} className="font-semibold underline hover:text-fg">Torna ai tuoi dati</a>
+    </div>
   );
 }
 
@@ -73,7 +90,7 @@ function MainApp({ view }: { view: View }) {
 
   return (
     <>
-      <header className="border-t-3 border-accent bg-surface">
+      <header className="app-header border-t-3 border-accent bg-surface text-fg">
         <div className="flex flex-wrap items-center justify-between gap-4 px-6 pt-3 pb-2">
           <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
             <h1 className="text-2xl font-bold tracking-wide">
@@ -115,6 +132,7 @@ function MainApp({ view }: { view: View }) {
           ))}
         </nav>
       </header>
+      {remoteId && <RemoteBanner />}
 
       {/* Le pagine montano solo dopo aver caricato i tornei: i filtri partono dal torneo in corso. */}
       {tournaments ? (
@@ -157,7 +175,9 @@ function MainApp({ view }: { view: View }) {
             {view === 'replay' && (
               viewParam ? <ReplayPage key={viewParam} sessionId={viewParam} /> : <Empty>Registrazione non trovata.</Empty>
             )}
-            {view === 'system' && <SystemPage />}
+            {view === 'system' && (remoteId
+              ? <Empty>La pagina Sistema è di questo PC: torna ai tuoi dati per aprirla.</Empty>
+              : <SystemPage />)}
           </section>
         </main>
       ) : (

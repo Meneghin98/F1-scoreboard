@@ -3,13 +3,13 @@ import { Card, cx } from './ui';
 
 // Etichetta e colore di ogni tipo di messaggio: il colore accompagna sempre l'etichetta.
 export const EVENT_KIND: Record<RaceEventKind, { label: string; className: string }> = {
-  penalty: { label: 'Penalità', className: 'text-accent-text' },
+  penalty: { label: 'Penalità', className: 'text-danger-text' },
   collision: { label: 'Contatto', className: 'text-orange-400' },
   overtake: { label: 'Sorpasso', className: 'text-sky-400' },
   fastestLap: { label: 'Giro veloce', className: 'text-purple-400' },
-  retirement: { label: 'Ritiro', className: 'text-accent-text' },
+  retirement: { label: 'Ritiro', className: 'text-danger-text' },
   safetyCar: { label: 'Safety car', className: 'text-sprint' },
-  redFlag: { label: 'Bandiera rossa', className: 'text-accent-text' },
+  redFlag: { label: 'Bandiera rossa', className: 'text-danger-text' },
   flag: { label: 'Gara', className: 'text-fg' },
   drs: { label: 'DRS', className: 'text-green-400' },
   flashback: { label: 'Flashback', className: 'text-muted' },

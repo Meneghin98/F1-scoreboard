@@ -1,11 +1,12 @@
-import { Fragment, type FormEvent, type ReactNode, useEffect, useState } from 'react';
+import { Fragment, type FormEvent, type ReactNode, useCallback, useEffect, useState } from 'react';
 import { api, autoBackupUrl, backupUrl } from '../lib/api';
 import { useConfirm } from '../lib/confirm';
 import { formatBytes, formatDateTime } from '../lib/format';
 import { isLive, sessionSummary, telemetryProblem } from '../lib/live';
 import { href } from '../lib/route';
+import { applyTheme, savedTheme, THEMES } from '../lib/theme';
 import { useToast } from '../lib/toast';
-import type { BackupInfo, Retention, SystemInfo, UpdateStatus } from '../lib/types';
+import type { BackupInfo, CloudStatus, RemotePC, Retention, SystemInfo, UpdateStatus } from '../lib/types';
 import { useLive } from '../lib/useLive';
 import { useLoad } from '../lib/useLoad';
 import { Button, buttonClass, Card, cx, fieldClass, Loading, Table, Td, Th, Tr } from '../components/ui';
@@ -18,19 +19,24 @@ const DISK_CRITICAL_BYTES = 1024 ** 3;
 // Dopo "Installa ora" si chiede al server la versione ogni RESTART_POLL_MS, per al massimo un minuto.
 const RESTART_POLL_MS = 2000;
 const RESTART_POLLS = 30;
+// Durante un caricamento sul database online lo stato si rilegge ogni CLOUD_POLL_MS.
+const CLOUD_POLL_MS = 1000;
 // Durante un controllo o un download lo stato degli aggiornamenti si rilegge ogni UPDATE_POLL_MS.
 const UPDATE_POLL_MS = 500;
 
 // Pagina Sistema: backup del database, spazio su disco, conservazione delle
 // registrazioni, stato della telemetria e versione del programma.
 export function SystemPage() {
-  const { data, reload } = useLoad(() => Promise.all([api.system(), api.backups(), api.settings()]), []);
+  const { data, reload } = useLoad(() => Promise.all([api.system(), api.backups(), api.settings(), api.cloud()]), []);
   if (!data) return <Loading />;
-  const [system, backups, settings] = data;
+  const [system, backups, settings, cloud] = data;
 
   return (
     <>
-      <BackupCard system={system} backups={backups} />
+      <div className="mb-4 grid gap-4 lg:grid-cols-2">
+        <BackupCard system={system} backups={backups} />
+        <RemoteCard key={`${cloud.name}-${cloud.org}-${cloud.hasToken}`} status={cloud} onChanged={reload} />
+      </div>
       <div className="grid gap-4 lg:grid-cols-2">
         <DiskCard system={system} onChanged={reload} />
         <TelemetryCard system={system} />
@@ -41,16 +47,58 @@ export function SystemPage() {
         />
         <VersionCard version={system.version} update={system.update} onChanged={reload} />
       </div>
+      <ThemeCard />
     </>
   );
 }
 
+// Tema dell'app: i colori delle scuderie, scelti per questo browser.
+function ThemeCard() {
+  const [current, setCurrent] = useState(savedTheme);
+
+  function choose(id: string) {
+    applyTheme(id, true);
+    setCurrent(id);
+  }
+
+  return (
+    <Card className="mt-4">
+      <h2 className="mb-1 font-bold">Tema</h2>
+      <p className="mb-3 text-sm text-muted">
+        I colori delle scuderie 2026. La scelta vale solo per questo browser: ogni dispositivo, TV compresa, ha la sua.
+      </p>
+      <div className="flex flex-wrap gap-2">
+        {THEMES.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            aria-pressed={current === t.id}
+            onClick={() => choose(t.id)}
+            className={cx(
+              buttonClass('ghost', 'sm'),
+              'flex items-center gap-2',
+              current === t.id && 'border-accent text-fg',
+            )}
+          >
+            <span className="flex overflow-hidden rounded-full border border-line">
+              <span className="size-3" style={{ background: t.colors[0] }} />
+              <span className="size-3" style={{ background: t.colors[1] }} />
+            </span>
+            {t.label}
+          </button>
+        ))}
+      </div>
+    </Card>
+  );
+}
+
+// Backup: copia da scaricare subito e backup automatici.
 function BackupCard({ system, backups }: { system: SystemInfo; backups: BackupInfo[] }) {
   const { dir, keep } = system.backups;
   return (
-    <Card>
+    <Card className="mb-0 min-w-0">
       <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="min-w-0 flex-[1_1_480px]">
+        <div className="min-w-0 flex-[1_1_280px]">
           <h2 className="mb-1 font-bold">Backup</h2>
           <p className="text-sm text-muted">
             Una copia completa del database (tornei, gare, piloti, statistiche e impostazioni) fatta adesso: si può
@@ -92,6 +140,270 @@ function BackupCard({ system, backups }: { system: SystemInfo; backups: BackupIn
         (con lo stesso nome) ed elimina, se ci sono, i file che finiscono con <code>-wal</code> e <code>-shm</code> accanto.
       </p>
     </Card>
+  );
+}
+
+// Remote: copia del database su Turso. Nome di questo PC e token, stato dell'ultimo
+// caricamento e "Carica ora". Il server carica da solo all'avvio e ogni
+// everyHours ore, solo se il database è cambiato. Il componente va montato con
+// una key che cambia con la configurazione salvata, così il modulo riparte da lì.
+function RemoteCard({ status, onChanged }: { status: CloudStatus; onChanged: () => Promise<void> }) {
+  const { run, toast } = useToast();
+  const confirm = useConfirm();
+  const [name, setName] = useState(status.name);
+  const [org, setOrg] = useState(status.org);
+  const [token, setToken] = useState('');
+  const [saving, setSaving] = useState(false);
+  // Stato letto durante un caricamento, più recente di quello della pagina.
+  const [polled, setPolled] = useState<CloudStatus | null>(null);
+  const s = polled ?? status;
+  const changed = name.trim() !== status.name || org.trim() !== status.org || token.trim() !== '';
+
+  // Durante un controllo o un caricamento (anche quelli automatici del server)
+  // si rilegge lo stato; alla fine si ricarica la pagina.
+  const phase = s.phase;
+  useEffect(() => {
+    if (!phase) return;
+    let stopped = false;
+    const timer = window.setInterval(() => {
+      void api.cloud().then(async (next) => {
+        if (stopped) return;
+        setPolled(next);
+        if (next.phase !== '') return;
+        stopped = true;
+        if (phase === 'uploading') toast(next.error ? 'Caricamento non riuscito' : 'Database caricato su Turso');
+        await onChanged();
+        setPolled(null);
+      }).catch(() => {}); // server non raggiungibile: si riprova al giro dopo
+    }, CLOUD_POLL_MS);
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+    };
+  }, [phase, toast, onChanged]);
+
+  function save(tokenValue: string | null) {
+    setSaving(true);
+    void run(async () => {
+      const next = await api.saveCloudConfig({ name, org, token: tokenValue });
+      toast(next.enabled ? 'Salvato: controllo subito se caricare il database' : 'Salvato');
+      await onChanged();
+    }).finally(() => setSaving(false));
+  }
+
+  function handleSubmit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    save(token.trim() === '' ? null : token);
+  }
+
+  async function removeToken() {
+    const ok = await confirm({
+      title: 'Rimuovere il token di Turso?',
+      message: 'Il caricamento automatico si ferma. Le copie già caricate restano su Turso.',
+      confirmLabel: 'Rimuovi token',
+    });
+    if (ok) save('');
+  }
+
+  function uploadNow() {
+    void run(async () => setPolled(await api.uploadCloud()));
+  }
+
+  let state: ReactNode;
+  if (!s.name) state = 'Inserisci il nome di questo PC per attivare il caricamento.';
+  else if (!s.hasToken) state = 'Inserisci il token di Turso per attivare il caricamento.';
+  else if (s.phase === 'checking') state = 'Controllo se il database è cambiato…';
+  else if (s.phase === 'uploading') state = 'Carico il database su Turso…';
+  else if (s.lastUpload) {
+    state = (
+      <>
+        Ultimo caricamento: {formatDateTime(s.lastUpload.at)} ({formatBytes(s.lastUpload.sizeBytes)})
+        <span className="block truncate text-xs text-muted" title={s.lastUpload.database}>{s.lastUpload.database}</span>
+      </>
+    );
+  } else state = 'Non ancora caricato.';
+
+  return (
+    <Card className="mb-0 min-w-0">
+      <h2 className="mb-1 font-bold">Remote</h2>
+      <p className="mb-4 text-sm text-muted">
+        All'avvio e ogni {s.everyHours} ore il server controlla se il database è cambiato e, se sì, ne carica una copia su
+        Turso con il nome di questo PC. Ogni PC aggiorna solo la sua copia: quelle degli altri PC non vengono mai toccate.
+        Le registrazioni della telemetria non vengono caricate.
+      </p>
+      <div className="flex flex-col gap-5">
+        <form onSubmit={handleSubmit} className="flex flex-col gap-3 text-sm">
+          <label className="flex flex-col gap-1">
+            Nome di questo PC
+            <input
+              name="name"
+              value={name}
+              maxLength={24}
+              placeholder="per esempio allenamento"
+              onChange={(e) => setName(e.target.value)}
+              className={fieldClass}
+            />
+            <span className="text-xs text-muted">Lettere senza accenti, numeri e trattini: gli spazi diventano trattini.</span>
+          </label>
+          <label className="flex flex-col gap-1">
+            Token di Turso
+            <input
+              name="token"
+              type="password"
+              autoComplete="off"
+              value={token}
+              placeholder={s.hasToken ? 'Salvato: lascia vuoto per tenerlo' : 'Token della Platform API'}
+              onChange={(e) => setToken(e.target.value)}
+              className={fieldClass}
+            />
+            <span className="text-xs text-muted">
+              Si crea dalla dashboard di Turso o con <code>turso auth api-tokens mint f1-scoreboard</code>. Resta in{' '}
+              <code>cloud.json</code> accanto al database, non dentro il database.
+            </span>
+          </label>
+          <label className="flex flex-col gap-1">
+            Organizzazione <span className="text-xs text-muted">(facoltativa)</span>
+            <input
+              name="org"
+              value={org}
+              placeholder="vuota = quella del token"
+              onChange={(e) => setOrg(e.target.value)}
+              className={fieldClass}
+            />
+          </label>
+          <div className="flex flex-wrap gap-2">
+            <Button disabled={!changed || saving}>{saving ? 'Verifico…' : 'Salva'}</Button>
+            {s.hasToken && (
+              <Button type="button" variant="ghost" disabled={saving} onClick={() => void removeToken()}>
+                Rimuovi token
+              </Button>
+            )}
+          </div>
+        </form>
+
+        <div className="flex flex-col gap-3 text-sm">
+          <p>{state}</p>
+          {s.checkedAt && !s.phase && <p className="text-muted">Ultimo controllo: {formatDateTime(s.checkedAt)}</p>}
+          {s.error && !s.phase && <p className="text-danger-text">Non riuscito: {s.error}</p>}
+          <div>
+            <Button variant="ghost" size="sm" disabled={!s.enabled || s.phase !== ''} onClick={uploadNow}>
+              {s.phase ? 'Caricamento…' : 'Carica ora'}
+            </Button>
+          </div>
+        </div>
+      </div>
+      {s.hasToken && <OtherPCs />}
+    </Card>
+  );
+}
+
+// Pagina d'attesa nella scheda appena aperta, finché la copia non è scaricata:
+// la scheda è vuota (about:blank), senza gli stili dell'app, quindi i colori
+// sono quelli del tema scritti qui.
+function showWaiting(tab: Window, name: string) {
+  const doc = tab.document;
+  doc.title = `Scarico i dati di ${name}…`;
+  const style = doc.createElement('style');
+  style.textContent = `
+    body { margin: 0; height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 16px; background: #15151e; color: #f0f0f5; font: 16px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+    .spinner { width: 32px; height: 32px; border: 3px solid #383848; border-top-color: #dc2626; border-radius: 50%;
+      animation: spin 0.8s linear infinite; }
+    p { margin: 0; color: #9a9aae; font-size: 14px; }
+    @keyframes spin { to { transform: rotate(360deg); } }`;
+  const spinner = doc.createElement('div');
+  spinner.className = 'spinner';
+  const title = doc.createElement('div');
+  title.textContent = `Scarico da Turso i dati di ${name}…`;
+  const hint = doc.createElement('p');
+  hint.textContent = 'La pagina si apre da sola appena il download è finito.';
+  doc.head.append(style);
+  doc.body.replaceChildren(spinner, title, hint);
+}
+
+// Gli altri PC con una copia su Turso. "Apri" scarica la copia più recente, se
+// quella già scaricata è vecchia o manca, e la apre in una nuova scheda in sola
+// lettura. L'elenco si chiede a Turso solo all'apertura della pagina o con
+// "Aggiorna", non a ogni modifica dei dati come le altre card.
+function OtherPCs() {
+  const { run } = useToast();
+  const [list, setList] = useState<RemotePC[] | null>(null);
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [opening, setOpening] = useState<string | null>(null);
+
+  const load = useCallback(() => {
+    setLoading(true);
+    setError('');
+    api.remotes()
+      .then(setList)
+      .catch((e: Error) => setError(e.message))
+      .finally(() => setLoading(false));
+  }, []);
+  useEffect(load, [load]);
+
+  function open(pc: RemotePC) {
+    // La scheda si apre subito, durante il clic: aperta dopo il download il
+    // browser la bloccherebbe come popup.
+    const tab = window.open('about:blank', '_blank');
+    const download = pc.copy?.database !== pc.database;
+    if (tab && download) showWaiting(tab, pc.name);
+    setOpening(pc.id);
+    void run(async () => {
+      try {
+        if (download) await api.downloadRemote(pc.id);
+      } catch (e) {
+        tab?.close();
+        throw e;
+      }
+      const url = `/remote/${pc.id}/`;
+      if (tab) tab.location.href = url;
+      else window.open(url, '_blank');
+      load();
+    }).finally(() => setOpening(null));
+  }
+
+  return (
+    <div className="mt-5 border-t border-line pt-4">
+      <div className="mb-2 flex items-center justify-between gap-3">
+        <h3 className="text-xs font-bold tracking-wider text-muted uppercase">Altri PC</h3>
+        <Button variant="ghost" size="sm" disabled={loading} onClick={load}>{loading ? 'Aggiorno…' : 'Aggiorna'}</Button>
+      </div>
+      {error ? (
+        <p className="text-sm text-danger-text">{error}</p>
+      ) : !list ? (
+        <p className="text-sm text-muted">Chiedo a Turso…</p>
+      ) : list.length === 0 ? (
+        <p className="text-sm text-muted">Nessun altro PC ha ancora caricato una copia.</p>
+      ) : (
+        <ul className="flex flex-col divide-y divide-line text-sm">
+          {list.map((pc) => {
+            const upToDate = pc.copy?.database === pc.database;
+            return (
+              <li key={pc.id} className="flex flex-wrap items-center justify-between gap-3 py-2">
+                <div className="min-w-0">
+                  <span className="font-semibold">{pc.name}</span>
+                  <span className="block text-xs text-muted">
+                    Caricata {formatDateTime(pc.uploadedAt)}
+                    {' · '}
+                    {!pc.copy ? 'non ancora scaricata' : upToDate
+                      ? `scaricata ${formatDateTime(pc.copy.downloadedAt)}`
+                      : 'su Turso c\'è una copia più recente'}
+                  </span>
+                </div>
+                <Button size="sm" disabled={opening !== null} onClick={() => open(pc)}>
+                  {opening === pc.id ? (upToDate ? 'Apro…' : 'Scarico…') : 'Apri'}
+                </Button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      <p className="mt-2 text-xs text-muted">
+        La copia si apre in una nuova scheda in sola lettura: il database di questo PC non viene toccato. Le
+        registrazioni dell'altro PC non sono comprese.
+      </p>
+    </div>
   );
 }
 
@@ -210,8 +522,8 @@ function TelemetryCard({ system }: { system: SystemInfo }) {
   const t = live?.telemetry;
   const problem = telemetryProblem(t);
   let reception: ReactNode = 'In avvio…';
-  if (!live) reception = <span className="text-accent-text">Server non raggiungibile</span>;
-  else if (problem) reception = <span className="text-accent-text">{problem.short}</span>;
+  if (!live) reception = <span className="text-danger-text">Server non raggiungibile</span>;
+  else if (problem) reception = <span className="text-danger-text">{problem.short}</span>;
   else if (t?.port) reception = `In ascolto sulla porta UDP ${t.port}`;
   // Indirizzo dell'overlay da usare in OBS, con l'IP del server (OBS può girare su un altro PC).
   const host = t?.addresses.length ? `${t.addresses[0]}${location.port ? `:${location.port}` : ''}` : location.host;
@@ -254,7 +566,7 @@ function TelemetryCard({ system }: { system: SystemInfo }) {
           </Fragment>
         ))}
       </dl>
-      {problem && <p className="mt-3 rounded-md border border-accent/60 bg-accent/10 px-3 py-2 text-sm">{problem.long}</p>}
+      {problem && <p className="mt-3 rounded-md border border-danger/60 bg-danger/10 px-3 py-2 text-sm">{problem.long}</p>}
     </Card>
   );
 }
@@ -485,19 +797,19 @@ function UpdateSection({ update, onChanged }: { update: UpdateStatus; onChanged:
           ) : u.phase === 'downloading' ? (
             <DownloadProgress update={u} />
           ) : u.available ? (
-            <p className="mb-2 rounded-md border border-accent/60 bg-accent/10 px-3 py-2 text-sm">
+            <p className="mb-2 rounded-md border border-danger/60 bg-danger/10 px-3 py-2 text-sm">
               È disponibile la versione {u.available}
               {u.size > 0 && <> ({formatBytes(u.size)})</>}, non ancora scaricata.
             </p>
           ) : u.staged ? (
-            <p className="mb-2 rounded-md border border-accent/60 bg-accent/10 px-3 py-2 text-sm">
+            <p className="mb-2 rounded-md border border-danger/60 bg-danger/10 px-3 py-2 text-sm">
               La versione {u.staged} è scaricata: verrà installata allo spegnimento del server, oppure con un
               riavvio alle {u.installHour}:00 se nessuno sta giocando.
             </p>
           ) : (
             u.latest && u.latest === u.current && <p className="mb-2 text-sm">Il programma è aggiornato.</p>
           )}
-          {u.error && !u.phase && <p className="mb-2 text-sm text-accent">Non riuscito: {u.error}</p>}
+          {u.error && !u.phase && <p className="mb-2 text-sm text-danger-text">Non riuscito: {u.error}</p>}
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="text-sm text-muted">
               {u.checkedAt ? `Ultimo controllo: ${formatDateTime(u.checkedAt)}` : 'Non ancora controllato'}

@@ -20,6 +20,7 @@ import (
 
 	"f1-scoreboard/internal/api"
 	"f1-scoreboard/internal/backup"
+	"f1-scoreboard/internal/cloud"
 	"f1-scoreboard/internal/live"
 	"f1-scoreboard/internal/store"
 	"f1-scoreboard/internal/update"
@@ -33,6 +34,7 @@ func main() {
 	sessionsDir := envOr("TELEMETRY_DIR", filepath.Join(filepath.Dir(dbPath), "sessions"))
 	record := !strings.EqualFold(os.Getenv("TELEMETRY_RECORD"), "false")
 	backupDir := envOr("BACKUP_DIR", filepath.Join(filepath.Dir(dbPath), "backups"))
+	cloudConfig := envOr("CLOUD_CONFIG", filepath.Join(filepath.Dir(dbPath), "cloud.json"))
 	backupKeep, err := strconv.Atoi(envOr("BACKUP_KEEP", "7"))
 	if err != nil || backupKeep < 0 {
 		log.Fatalf("BACKUP_KEEP deve essere un numero intero da 0 in su, non %q", os.Getenv("BACKUP_KEEP"))
@@ -66,6 +68,13 @@ func main() {
 	// Un backup del database al giorno, tenendo gli ultimi backupKeep (0 = nessuno).
 	backups := backup.New(db, dbPath, backupDir, backupKeep)
 
+	// Copia del database su Turso, se nella pagina Sistema ci sono il nome del PC
+	// e il token: all'avvio e ogni 4 ore, solo se il database è cambiato.
+	cloudManager, err := cloud.New(cloud.Options{DB: db, ConfigPath: cloudConfig, TempDir: filepath.Dir(dbPath)})
+	if err != nil {
+		log.Fatal(err)
+	}
+
 	// Una versione scaricata e non ancora installata (per esempio perché il
 	// server è stato chiuso senza spegnerlo bene) si installa subito, prima di
 	// avviare il resto.
@@ -87,6 +96,7 @@ func main() {
 	go liveService.Run(ctx, telemetryAddr)
 
 	go backups.Run(ctx)
+	go cloudManager.Run(ctx)
 
 	// Le versioni nuove pubblicate su GitHub si scaricano accanto all'eseguibile
 	// (UPDATE=false per non farlo) e si installano allo spegnimento, oppure con
@@ -104,7 +114,7 @@ func main() {
 
 	srv := &http.Server{
 		Addr:    ":" + port,
-		Handler: api.New(db, static, liveService, backups, updater),
+		Handler: api.New(db, static, liveService, backups, updater, cloudManager),
 		// Un client che non manda nemmeno le intestazioni non tiene occupata la
 		// connessione per sempre. Niente WriteTimeout: lo stream live dura ore.
 		ReadHeaderTimeout: 10 * time.Second,
@@ -120,6 +130,7 @@ func main() {
 		// HTTP lascia finire le richieste in corso.
 		<-liveService.Done()
 		<-backups.Done()
+		<-cloudManager.Done()
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		srv.Shutdown(shutdownCtx)

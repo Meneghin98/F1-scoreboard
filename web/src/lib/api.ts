@@ -1,11 +1,16 @@
 import type {
-  BackupInfo, LineupTournament, Player, PlayerProfile, Race, RaceType, RaceWithResults, ResultInput, ScoringRules, SessionRaceInput,
+  BackupInfo, CloudConfigInput, CloudStatus, LineupTournament, RemoteCopy, RemotePC, Player, PlayerProfile, Race, RaceType, RaceWithResults, ResultInput, ScoringRules, SessionRaceInput,
   SessionRecord, Settings, SettingsSaved, StandingsResponse, StatsResponse, SystemInfo, Tournament,
   ReplayFrame, ReplayInfo, RotationState, Track, TrackMap, TrackRecords, TrackSetup, UnfinishedDeleted, UpdateStatus,
 } from './types';
 
+// Nella scheda che consulta la copia di un altro PC (/remote/<id>/) le API sono
+// quelle della copia, in sola lettura: vedi internal/api/remote.go.
+export const remoteId = /^\/remote\/([0-9a-f]{6})\//.exec(location.pathname)?.[1] ?? null;
+export const apiBase = remoteId ? `/remote/${remoteId}/api` : '/api';
+
 async function request<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
-  const res = await fetch(`/api${path}`, {
+  const res = await fetch(`${apiBase}${path}`, {
     method,
     headers: { 'Content-Type': 'application/json' },
     body: body === undefined ? undefined : JSON.stringify(body),
@@ -95,12 +100,18 @@ export const api = {
   downloadUpdate: () => request<UpdateStatus>('/update/download', 'POST'),
   installUpdate: () => request<void>('/update/install', 'POST'),
   backups: () => request<BackupInfo[]>('/backups'),
+  cloud: () => request<CloudStatus>('/cloud'),
+  saveCloudConfig: (config: CloudConfigInput) => request<CloudStatus>('/cloud/config', 'PUT', config),
+  uploadCloud: () => request<CloudStatus>('/cloud/upload', 'POST'),
+  remotes: () => request<RemotePC[]>('/cloud/remotes'), // altri PC con una copia su Turso
+  downloadRemote: (id: string) => request<RemoteCopy>(`/cloud/remotes/${id}/download`, 'POST'),
+  source: () => request<RemoteCopy>('/source'), // solo nella scheda di una copia: da dove viene
   settings: () => request<Settings>('/settings'),
   saveSettings: (settings: Settings) => request<SettingsSaved>('/settings', 'PUT', settings),
 };
 
 // Indirizzo per scaricare il file di una registrazione.
-export const sessionDownloadUrl = (id: number) => `/api/telemetry/sessions/${id}/download`;
+export const sessionDownloadUrl = (id: number) => `${apiBase}/telemetry/sessions/${id}/download`;
 
 // Indirizzi per scaricare un backup del database fatto al momento, o uno di quelli automatici.
 export const backupUrl = '/api/backup';

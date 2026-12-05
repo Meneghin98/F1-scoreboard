@@ -121,7 +121,8 @@ func (s *Service) updateLineup(at time.Time) {
 		}
 	}
 	l := cur.lineup
-	if l.stage == StageDrivers && (s.tracker.RaceStarted() || expired(l, at)) {
+	// La scelta si chiude appena le auto si muovono, così non resta aperta in pista.
+	if l.stage == StageDrivers && (s.tracker.RaceStarted() || s.tracker.CarsMoving() || expired(l, at)) {
 		l.stage, l.deadline = StageRacing, time.Time{}
 	}
 	if l.stage != StageDrivers {

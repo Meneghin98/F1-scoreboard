@@ -7,9 +7,11 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"testing"
 
 	"f1-scoreboard/internal/api"
+	"f1-scoreboard/internal/store"
 )
 
 // get esegue una GET e restituisce la risposta con il corpo già letto.
@@ -159,5 +161,88 @@ func TestDeleteUnfinished(t *testing.T) {
 	expectStatus(t, call(t, srv, "DELETE", "/telemetry/sessions/unfinished", nil, &res), 200, "libera spazio")
 	if res.DeletedSessions != 0 || res.FreedBytes != 0 {
 		t.Errorf("risposta %+v", res)
+	}
+}
+
+// Database online: senza configurazione il caricamento è spento; il nome del
+// PC si salva anche senza token, ma non un nome che Turso non accetta.
+func TestCloudConfig(t *testing.T) {
+	srv, _, dir := newTestServerDir(t)
+	var st struct {
+		Name     string `json:"name"`
+		Enabled  bool   `json:"enabled"`
+		HasToken bool   `json:"hasToken"`
+		Error    string `json:"error"`
+	}
+	expectStatus(t, call(t, srv, "GET", "/cloud", nil, &st), 200, "stato")
+	if st.Enabled || st.Name != "" {
+		t.Fatalf("stato iniziale: %+v", st)
+	}
+	expectStatus(t, call(t, srv, "POST", "/cloud/upload", nil, nil), 409, "caricamento senza configurazione")
+	expectStatus(t, call(t, srv, "PUT", "/cloud/config", map[string]string{"name": "più bello"}, nil), 400, "nome non valido")
+	expectStatus(t, call(t, srv, "PUT", "/cloud/config", map[string]string{"name": "PC Casa"}, &st), 200, "solo nome")
+	if st.Name != "pc-casa" || st.Enabled || st.HasToken {
+		t.Fatalf("dopo il salvataggio del nome: %+v", st)
+	}
+	// La configurazione sta in un file accanto al database, non nel database.
+	if _, err := os.Stat(filepath.Join(dir, "cloud.json")); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Una copia scaricata da un altro PC si consulta sotto /remote/<id>/ in sola
+// lettura; il database locale resta separato.
+func TestRemoteCopy(t *testing.T) {
+	srv, _, dir := newTestServerDir(t)
+	call(t, srv, "POST", "/players", map[string]string{"name": "Locale"}, nil)
+
+	// Una copia già scaricata, come la lascia cloud.Manager.Download.
+	remoteDir := filepath.Join(dir, "remote")
+	copyDB, err := store.Open(filepath.Join(remoteDir, "abcdef.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := copyDB.Exec("INSERT INTO players (name) VALUES ('Remoto')"); err != nil {
+		t.Fatal(err)
+	}
+	copyDB.Close()
+	info := `{"id":"abcdef","name":"torneo","database":"x","uploadedAt":"2026-12-04 10:00:00","downloadedAt":"2026-12-04 11:00:00","appVersion":"1.2.0"}`
+	if err := os.WriteFile(filepath.Join(remoteDir, "abcdef.json"), []byte(info), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	remote := func(method, path string, body, out any) int {
+		t.Helper()
+		return call(t, srv, method, "/../remote/abcdef/api"+path, body, out)
+	}
+	var players []struct {
+		Name string `json:"name"`
+	}
+	expectStatus(t, remote("GET", "/players", nil, &players), 200, "piloti della copia")
+	if len(players) != 1 || players[0].Name != "Remoto" {
+		t.Fatalf("piloti della copia: %+v", players)
+	}
+	var source struct {
+		Name string `json:"name"`
+	}
+	expectStatus(t, remote("GET", "/source", nil, &source), 200, "origine")
+	if source.Name != "torneo" {
+		t.Fatalf("origine: %+v", source)
+	}
+	var errBody struct {
+		Error string `json:"error"`
+	}
+	expectStatus(t, remote("POST", "/players", map[string]string{"name": "Nuovo"}, &errBody), 403, "scrittura sulla copia")
+	if !strings.Contains(errBody.Error, "torneo") {
+		t.Fatalf("messaggio: %q", errBody.Error)
+	}
+	expectStatus(t, remote("GET", "/system", nil, nil), 404, "pagina Sistema della copia")
+	expectStatus(t, remote("GET", "/live", nil, nil), 200, "live della copia")
+	expectStatus(t, call(t, srv, "GET", "/../remote/ffffff/api/players", nil, nil), 404, "copia non scaricata")
+
+	// Il database locale non è cambiato.
+	expectStatus(t, call(t, srv, "GET", "/players", nil, &players), 200, "piloti locali")
+	if len(players) != 1 || players[0].Name != "Locale" {
+		t.Fatalf("piloti locali: %+v", players)
 	}
 }

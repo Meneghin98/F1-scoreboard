@@ -10,10 +10,13 @@ import (
 	"io/fs"
 	"log"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 
 	"f1-scoreboard/internal/backup"
+	"f1-scoreboard/internal/cloud"
 	"f1-scoreboard/internal/live"
 	"f1-scoreboard/internal/update"
 )
@@ -23,13 +26,58 @@ type Server struct {
 	live    *live.Service
 	backups *backup.Manager
 	updater *update.Updater
+	cloud   *cloud.Manager
+
+	// source è la copia di un altro PC che questo Server mostra in sola lettura
+	// (vedi remote.go), nil per il Server del database locale.
+	source *cloud.Copy
+
+	remotesMu sync.Mutex
+	remotes   map[string]*remoteServer // Server delle copie degli altri PC, per ID
 }
 
 // New restituisce l'handler HTTP completo: API sotto /api, file statici altrove.
-func New(db *sql.DB, static fs.FS, liveService *live.Service, backups *backup.Manager, updater *update.Updater) http.Handler {
-	s := &Server{db: db, live: liveService, backups: backups, updater: updater}
+func New(db *sql.DB, static fs.FS, liveService *live.Service, backups *backup.Manager, updater *update.Updater, cloudManager *cloud.Manager) http.Handler {
+	s := &Server{db: db, live: liveService, backups: backups, updater: updater, cloud: cloudManager}
 	mux := http.NewServeMux()
+	s.dataRoutes(mux)
 
+	mux.Handle("GET /api/backup", s.handle(s.downloadBackup))
+	mux.Handle("GET /api/backups", s.handle(s.listBackups))
+	mux.Handle("GET /api/backups/{name}", s.handle(s.downloadAutoBackup))
+	mux.Handle("GET /api/system", s.handle(s.getSystem))
+	mux.Handle("GET /api/settings", s.handle(s.getSettings))
+	mux.Handle("PUT /api/settings", s.handle(s.saveSettings))
+	mux.Handle("GET /api/update", s.handle(s.updateStatus))
+	mux.Handle("POST /api/update/check", s.handle(s.checkUpdate))
+	mux.Handle("POST /api/update/download", s.handle(s.downloadUpdate))
+	mux.Handle("POST /api/update/install", s.handle(s.installUpdate))
+	mux.Handle("GET /api/cloud", s.handle(s.cloudStatus))
+	mux.Handle("PUT /api/cloud/config", s.handle(s.saveCloudConfig))
+	mux.Handle("POST /api/cloud/upload", s.handle(s.uploadCloud))
+	mux.Handle("GET /api/cloud/remotes", s.handle(s.listRemotes))
+	mux.Handle("POST /api/cloud/remotes/{id}/download", s.handle(s.downloadRemote))
+
+	mux.Handle("/api/", s.handle(func(w http.ResponseWriter, r *http.Request) error {
+		return errorf(http.StatusNotFound, "Endpoint non trovato")
+	}))
+
+	// Le copie degli altri PC si consultano in un'altra scheda, sotto
+	// /remote/<id>/: stessa app, con le API di quella copia.
+	staticFiles := staticHandler(static)
+	mux.HandleFunc("GET /remote/{id}", func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "/remote/"+url.PathEscape(r.PathValue("id"))+"/", http.StatusFound)
+	})
+	mux.Handle("GET /remote/{id}/{$}", remoteIndex(staticFiles))
+	mux.Handle("/remote/{id}/api/", s.handle(s.serveRemote))
+	mux.Handle("/", staticFiles)
+
+	return mux
+}
+
+// dataRoutes registra le API dei dati, comuni al database locale e alle copie
+// degli altri PC (dove però si può solo leggere: vedi handle).
+func (s *Server) dataRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /api/points", s.handle(s.getPoints))
 	mux.Handle("GET /api/tracks", s.handle(s.listTracks))
 	mux.Handle("GET /api/tracks/maps", s.handle(s.getTrackMaps))
@@ -80,24 +128,6 @@ func New(db *sql.DB, static fs.FS, liveService *live.Service, backups *backup.Ma
 	mux.Handle("GET /api/telemetry/sessions/{id}/replay", s.handle(s.getReplay))
 	mux.Handle("GET /api/telemetry/sessions/{id}/replay/frame", s.handle(s.getReplayFrame))
 	mux.Handle("GET /api/telemetry/sessions/{id}/replay/track", s.handle(s.getReplayTrack))
-
-	mux.Handle("GET /api/backup", s.handle(s.downloadBackup))
-	mux.Handle("GET /api/backups", s.handle(s.listBackups))
-	mux.Handle("GET /api/backups/{name}", s.handle(s.downloadAutoBackup))
-	mux.Handle("GET /api/system", s.handle(s.getSystem))
-	mux.Handle("GET /api/settings", s.handle(s.getSettings))
-	mux.Handle("PUT /api/settings", s.handle(s.saveSettings))
-	mux.Handle("GET /api/update", s.handle(s.updateStatus))
-	mux.Handle("POST /api/update/check", s.handle(s.checkUpdate))
-	mux.Handle("POST /api/update/download", s.handle(s.downloadUpdate))
-	mux.Handle("POST /api/update/install", s.handle(s.installUpdate))
-
-	mux.Handle("/api/", s.handle(func(w http.ResponseWriter, r *http.Request) error {
-		return errorf(http.StatusNotFound, "Endpoint non trovato")
-	}))
-	mux.Handle("/", staticHandler(static))
-
-	return mux
 }
 
 // --- Gestione errori ------------------------------------------------------
@@ -126,7 +156,12 @@ func (s *Server) handle(h handlerFunc) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// Nessuna richiesta legittima supera pochi KB: un limite evita di leggere body enormi.
 		r.Body = http.MaxBytesReader(w, r.Body, maxBodyBytes)
-		err := h(w, r)
+		var err error
+		if s.source != nil && r.Method != http.MethodGet && r.Method != http.MethodHead {
+			err = errorf(http.StatusForbidden, "Stai consultando i dati di %s: qui non si può modificare nulla", s.source.Name)
+		} else {
+			err = h(w, r)
+		}
 		if err == nil {
 			// Dopo ogni modifica le pagine aperte nei browser si ricaricano (vedi live.Service.DataChanged).
 			if r.Method != http.MethodGet && r.Method != http.MethodHead {

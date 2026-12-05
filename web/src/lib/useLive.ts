@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import type { LiveSnapshot } from './types';
+import { apiBase } from './api';
 
 // Stato della telemetria in tempo reale (Server-Sent Events). La connessione è
 // una sola per tutta la pagina, condivisa da tutti i componenti che usano
@@ -38,7 +39,7 @@ function update(next: LiveSnapshot | null) {
 function subscribe(listener: () => void) {
   listeners.add(listener);
   if (!source) {
-    source = new EventSource('/api/live/stream');
+    source = new EventSource(`${apiBase}/live/stream`);
     source.onmessage = (e) => update(JSON.parse(e.data));
     // EventSource si riconnette da solo quando il server torna disponibile.
     source.onerror = () => update(null);
