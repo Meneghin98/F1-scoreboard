@@ -36,7 +36,26 @@ export function applyTheme(id: string, save = false) {
   const root = document.documentElement;
   if (id === DEFAULT_THEME) delete root.dataset.theme;
   else root.dataset.theme = id;
+  setIcon(THEMES.find((t) => t.id === id));
   if (save) localStorage.setItem(STORAGE_KEY, id);
+}
+
+const DEFAULT_ICON = '/favicon.svg';
+
+// L'icona della scheda del browser: la stessa di favicon.svg, con i colori
+// dell'anteprima del tema (sfondo dell'header e "F1" del colore della striscia).
+function setIcon(theme: Theme | undefined) {
+  const link = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
+  if (!link) return;
+  if (!theme || theme.id === DEFAULT_THEME) {
+    link.href = DEFAULT_ICON;
+    return;
+  }
+  const [background, text] = theme.colors;
+  const svg =
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="6" fill="${background}"/>` +
+    `<text x="16" y="22" font-family="Arial, sans-serif" font-size="15" font-weight="bold" font-style="italic" fill="${text}" text-anchor="middle">F1</text></svg>`;
+  link.href = `data:image/svg+xml,${encodeURIComponent(svg)}`;
 }
 
 // All'avvio: il tema salvato, e quello scelto in un'altra scheda dello stesso browser.

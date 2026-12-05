@@ -49,6 +49,33 @@ html[data-theme]:not(.overlay) .app-header {
   --color-line: color-mix(in oklab, var(--header-fg) 25%, transparent);
   --color-accent: var(--header-accent);
   --color-danger-text: var(--header-fg); /* un rosso sull'header rosso non si leggerebbe */
+  /* Striscia in cima a bande, come le fasce della livrea (--stripe), e finitura
+     della vernice: una lucentezza leggera, o --header-finish se il tema ne ha una sua. */
+  border-top-width: 0;
+  padding-top: 8px;
+  background-image:
+    var(--stripe, linear-gradient(var(--header-accent), var(--header-accent))),
+    var(--header-finish, linear-gradient(180deg, rgb(255 255 255 / 0.16), rgb(255 255 255 / 0) 50%, rgb(0 0 0 / 0.14)));
+  background-size:
+    100% 8px,
+    100% 100%;
+  background-repeat: no-repeat;
+}
+
+/* Fibra di carbonio, appena accennata, sullo sfondo dei temi quasi neri. */
+html:is(
+    [data-theme="alpine"],
+    [data-theme="aston-martin"],
+    [data-theme="haas"],
+    [data-theme="mclaren"],
+    [data-theme="mercedes"],
+    [data-theme="williams"]
+  ):not(.overlay)
+  body {
+  background-image:
+    repeating-linear-gradient(45deg, rgb(255 255 255 / 0.035) 0 2px, transparent 2px 4px),
+    repeating-linear-gradient(-45deg, rgb(0 0 0 / 0.3) 0 2px, transparent 2px 4px);
+  background-attachment: fixed;
 }
 html[data-theme="alpine"]:not(.overlay) {
   --color-bg: #0a0d14; /* nero appena bluastro, come il carbonio della livrea */
@@ -63,6 +90,7 @@ html[data-theme="alpine"]:not(.overlay) {
   --header-fg: #ffffff;
   --header-muted: #cfe6ff;
   --header-accent: #ff87bc;
+  --stripe: linear-gradient(180deg, #ff87bc 0 60%, #ffffff 60% 80%, #ff87bc 80%);
 }
 html[data-theme="aston-martin"]:not(.overlay) {
   --color-bg: #0a0d0c; /* nero appena verdastro */
@@ -77,6 +105,7 @@ html[data-theme="aston-martin"]:not(.overlay) {
   --header-fg: #ffffff;
   --header-muted: #bfe3d8;
   --header-accent: #cedc00;
+  --stripe: linear-gradient(180deg, #cedc00 0 60%, #0a0d0c 60%);
 }
 html[data-theme="audi"]:not(.overlay) {
   /* Titanio e argento con il rosso: grigi chiari e ben distinti tra loro. */
@@ -92,6 +121,8 @@ html[data-theme="audi"]:not(.overlay) {
   --header-fg: #111111;
   --header-muted: #3a3d40;
   --header-accent: #e4002b;
+  --stripe: linear-gradient(180deg, #e4002b 0 60%, #1c1d1f 60%);
+  --header-finish: linear-gradient(180deg, #f3f5f7, #cdd1d5 55%, #b1b6bb);
 }
 html[data-theme="cadillac"]:not(.overlay) {
   --color-bg: #000000;
@@ -106,6 +137,7 @@ html[data-theme="cadillac"]:not(.overlay) {
   --header-fg: #000000;
   --header-muted: #4d4d4d;
   --header-accent: #000000;
+  --stripe: linear-gradient(180deg, #000000 0 40%, #ffffff 40% 60%, #000000 60%);
 }
 html[data-theme="ferrari"]:not(.overlay) {
   /* Pagina rossa, schede bianche con testo scuro (vedi le regole in @layer base più
@@ -121,6 +153,7 @@ html[data-theme="ferrari"]:not(.overlay) {
   --header-fg: #ffffff;
   --header-muted: #ffe0e0;
   --header-accent: #ffeb00;
+  --stripe: linear-gradient(180deg, #ffeb00 0 60%, #ffffff 60% 80%, #000000 80%);
 }
 html[data-theme="haas"]:not(.overlay) {
   /* Livrea soprattutto bianca: schede bianche con testo scuro (vedi le regole in
@@ -136,6 +169,7 @@ html[data-theme="haas"]:not(.overlay) {
   --header-fg: #111111;
   --header-muted: #555a60;
   --header-accent: #e6002b;
+  --stripe: linear-gradient(180deg, #e6002b 0 60%, #111111 60%);
 }
 html[data-theme="mclaren"]:not(.overlay) {
   /* Livrea metà nera e metà papaya: sfondi neri, header, bordi e dettagli papaya. */
@@ -151,6 +185,7 @@ html[data-theme="mclaren"]:not(.overlay) {
   --header-fg: #111111;
   --header-muted: #4a2500;
   --header-accent: #111111;
+  --stripe: linear-gradient(180deg, #111111 0 60%, #ffffff 60% 80%, #111111 80%);
 }
 html[data-theme="mercedes"]:not(.overlay) {
   /* Livrea quasi tutta nera e argento: il verde acqua resta solo nei dettagli. */
@@ -166,6 +201,8 @@ html[data-theme="mercedes"]:not(.overlay) {
   --header-fg: #ffffff;
   --header-muted: #c0c5c9;
   --header-accent: #00d7b6;
+  --stripe: linear-gradient(180deg, #00d7b6 0 60%, #c0c5c9 60%);
+  --header-finish: linear-gradient(90deg, #000000 45%, #24272a 80%, #45494d);
 }
 html[data-theme="racing-bulls"]:not(.overlay) {
   /* Livrea soprattutto bianca: schede bianche con testo scuro (vedi le regole in
@@ -183,6 +220,7 @@ html[data-theme="racing-bulls"]:not(.overlay) {
   --header-fg: #ffffff;
   --header-muted: #e3e8ff;
   --header-accent: #ffcc00;
+  --stripe: linear-gradient(180deg, #ffcc00 0 55%, #ffffff 55% 75%, #e21b4d 75%);
 }
 html[data-theme="red-bull"]:not(.overlay) {
   /* Blu notte come l'header, con piccoli dettagli rossi (bordi, testi evidenziati)
@@ -199,6 +237,7 @@ html[data-theme="red-bull"]:not(.overlay) {
   --header-fg: #ffffff;
   --header-muted: #b8c4e8;
   --header-accent: #e21b4d;
+  --stripe: linear-gradient(180deg, #e21b4d 0 50%, #ffcc00 50%);
 }
 html[data-theme="williams"]:not(.overlay) {
   /* Blu con sfondo quasi nero e dettagli azzurro chiaro (bordi, pulsanti, striscia). */
@@ -214,6 +253,7 @@ html[data-theme="williams"]:not(.overlay) {
   --header-fg: #ffffff;
   --header-muted: #cfe0ff;
   --header-accent: #64c4ff;
+  --stripe: linear-gradient(180deg, #64c4ff 0 60%, #ffffff 60% 80%, #64c4ff 80%);
 }
 
 @layer base {
