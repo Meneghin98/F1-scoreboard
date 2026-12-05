@@ -61,7 +61,7 @@ export function LivePage() {
       <SessionCard
         live={live}
         session={live.session}
-        className={cx(live.lineup && lineupNeedsAttention(live.lineup) && 'border-accent')}
+        className={cx(live.lineup && lineupNeedsAttention(live.lineup) && 'border-danger')}
         record={<TrackRecordInfo session={live.session} drivers={live.drivers} />}
         summary={live.lineup && summary && <LineupSummary lineup={live.lineup} onEdit={() => setEditing(true)} />}
         footer={live.lineup && !summary && <LineupSection lineup={live.lineup} onDone={() => setEditing(false)} />}
@@ -119,7 +119,7 @@ export function WaitingCard({ telemetry: t }: { telemetry?: TelemetryStatus }) {
         </div>
       </div>
       {problem && (
-        <p className="mb-4 rounded-md border border-accent/60 bg-accent/10 px-3 py-2 text-sm">{problem.long}</p>
+        <p className="mb-4 rounded-md border border-danger/60 bg-danger/10 px-3 py-2 text-sm">{problem.long}</p>
       )}
       <h3 className="mb-2 text-xs font-bold tracking-wider text-muted uppercase">
         Nel gioco: Impostazioni → Impostazioni telemetria
@@ -538,7 +538,7 @@ function DriversTable({ session, drivers }: { session: LiveSession; drivers: Liv
 // Con shrink, se manca spazio si accorcia il nome del giocatore: P1/P2 restano interi.
 function PlayerTag({ driver, shrink, className }: { driver: LiveDriver; shrink?: boolean; className?: string }) {
   return (
-    <span className={cx('inline-flex items-center gap-1 text-xs font-bold text-accent-text uppercase', shrink ? 'min-w-0' : 'shrink-0', className)}>
+    <span className={cx('inline-flex items-center gap-1 text-xs font-bold text-danger-text uppercase', shrink ? 'min-w-0' : 'shrink-0', className)}>
       <span className="shrink-0">{controllerLabel(driver.controller)}</span>
       {driver.playerName && (
         <>
@@ -596,15 +596,15 @@ function Tyre({ compound, age, stints = [] }: { compound: string; age: number; s
 
 function DriverStatus({ driver: d }: { driver: LiveDriver }) {
   const parts = [];
-  if (d.penaltiesSec) parts.push(<span key="pen" className="font-bold text-accent-text">+{d.penaltiesSec}s</span>);
+  if (d.penaltiesSec) parts.push(<span key="pen" className="font-bold text-danger-text">+{d.penaltiesSec}s</span>);
   if (d.unserved) {
     parts.push(
-      <span key="unserved" className="font-bold text-accent-text" title="Drive through o stop & go da scontare">
+      <span key="unserved" className="font-bold text-danger-text" title="Drive through o stop & go da scontare">
         {d.unserved} da scontare
       </span>,
     );
   }
-  if (d.lapInvalid) parts.push(<span key="invalid" className="text-accent-text" title="Giro in corso annullato">Giro annullato</span>);
+  if (d.lapInvalid) parts.push(<span key="invalid" className="text-danger-text" title="Giro in corso annullato">Giro annullato</span>);
   if (d.warnings) {
     parts.push(
       <span key="warn" className="text-sprint" title={`Avvertimenti, di cui ${d.cornerCuts} per taglio di curva`}>

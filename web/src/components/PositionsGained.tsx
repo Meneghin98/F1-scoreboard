@@ -8,7 +8,7 @@ export function PositionsGained({ driver: d, className }: { driver: LiveDriver; 
   if (!gained) return null;
   return (
     <span
-      className={cx('font-semibold whitespace-nowrap', gained > 0 ? 'text-green-400' : 'text-accent-text', className)}
+      className={cx('font-semibold whitespace-nowrap', gained > 0 ? 'text-green-400' : 'text-danger-text', className)}
       title={`Partito ${d.gridPosition}°`}
     >
       {gained > 0 ? '▲' : '▼'}{Math.abs(gained)}

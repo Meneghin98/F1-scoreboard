@@ -100,8 +100,8 @@ function Details({ car, pedals, pitRejoin }: { car: PlayerCar; pedals: PedalSamp
         <CarDiagram car={car} />
         {(d.drsFault || d.ersFault) && (
           <div className="flex gap-2">
-            {d.drsFault && <Badge className="bg-red-950 text-accent-text">Guasto DRS</Badge>}
-            {d.ersFault && <Badge className="bg-red-950 text-accent-text">Guasto ERS</Badge>}
+            {d.drsFault && <Badge className="bg-red-950 text-danger-text">Guasto DRS</Badge>}
+            {d.ersFault && <Badge className="bg-red-950 text-danger-text">Guasto ERS</Badge>}
           </div>
         )}
       </Section>
@@ -287,7 +287,7 @@ function FuelMargin({ car }: { car: PlayerCar }) {
     <Stat
       label="Margine carburante"
       value={`${car.fuelLaps > 0 ? '+' : ''}${car.fuelLaps.toFixed(2)} giri`}
-      className={cx(car.fuelLaps < 0 && 'text-accent-text')}
+      className={cx(car.fuelLaps < 0 && 'text-danger-text')}
     />
   );
 }
@@ -328,7 +328,7 @@ function gearLabel(gear: number): string {
   return String(gear);
 }
 
-const SEVERITY_CLASS = { ok: '', warn: 'text-sprint', bad: 'text-accent-text' };
+const SEVERITY_CLASS = { ok: '', warn: 'text-sprint', bad: 'text-danger-text' };
 
 function severityClass(value: number, warn: number, bad: number): string {
   return SEVERITY_CLASS[severity(value, warn, bad)];

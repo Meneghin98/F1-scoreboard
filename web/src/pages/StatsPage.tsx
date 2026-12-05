@@ -182,7 +182,7 @@ function HeadToHeadCard({ h2h }: { h2h: StatsResponse['headToHead'] }) {
                   <Td
                     key={col.id}
                     num
-                    className={cx(won + lost === 0 ? 'text-muted' : won > lost ? 'font-bold text-green-400' : won < lost ? 'text-accent-text' : '')}
+                    className={cx(won + lost === 0 ? 'text-muted' : won > lost ? 'font-bold text-green-400' : won < lost ? 'text-danger-text' : '')}
                     title={`${row.name} davanti a ${col.name} ${won} volte, dietro ${lost}`}
                   >
                     {won + lost ? `${won}–${lost}` : '–'}

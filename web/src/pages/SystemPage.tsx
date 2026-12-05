@@ -4,6 +4,7 @@ import { useConfirm } from '../lib/confirm';
 import { formatBytes, formatDateTime } from '../lib/format';
 import { isLive, sessionSummary, telemetryProblem } from '../lib/live';
 import { href } from '../lib/route';
+import { applyTheme, savedTheme, THEMES } from '../lib/theme';
 import { useToast } from '../lib/toast';
 import type { BackupInfo, CloudStatus, RemotePC, Retention, SystemInfo, UpdateStatus } from '../lib/types';
 import { useLive } from '../lib/useLive';
@@ -46,7 +47,48 @@ export function SystemPage() {
         />
         <VersionCard version={system.version} update={system.update} onChanged={reload} />
       </div>
+      <ThemeCard />
     </>
+  );
+}
+
+// Tema dell'app: i colori delle scuderie, scelti per questo browser.
+function ThemeCard() {
+  const [current, setCurrent] = useState(savedTheme);
+
+  function choose(id: string) {
+    applyTheme(id, true);
+    setCurrent(id);
+  }
+
+  return (
+    <Card className="mt-4">
+      <h2 className="mb-1 font-bold">Tema</h2>
+      <p className="mb-3 text-sm text-muted">
+        I colori delle scuderie 2026. La scelta vale solo per questo browser: ogni dispositivo, TV compresa, ha la sua.
+      </p>
+      <div className="flex flex-wrap gap-2">
+        {THEMES.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            aria-pressed={current === t.id}
+            onClick={() => choose(t.id)}
+            className={cx(
+              buttonClass('ghost', 'sm'),
+              'flex items-center gap-2',
+              current === t.id && 'border-accent text-fg',
+            )}
+          >
+            <span className="flex overflow-hidden rounded-full border border-line">
+              <span className="size-3" style={{ background: t.colors[0] }} />
+              <span className="size-3" style={{ background: t.colors[1] }} />
+            </span>
+            {t.label}
+          </button>
+        ))}
+      </div>
+    </Card>
   );
 }
 
@@ -242,7 +284,7 @@ function RemoteCard({ status, onChanged }: { status: CloudStatus; onChanged: () 
         <div className="flex flex-col gap-3 text-sm">
           <p>{state}</p>
           {s.checkedAt && !s.phase && <p className="text-muted">Ultimo controllo: {formatDateTime(s.checkedAt)}</p>}
-          {s.error && !s.phase && <p className="text-accent">Non riuscito: {s.error}</p>}
+          {s.error && !s.phase && <p className="text-danger-text">Non riuscito: {s.error}</p>}
           <div>
             <Button variant="ghost" size="sm" disabled={!s.enabled || s.phase !== ''} onClick={uploadNow}>
               {s.phase ? 'Caricamento…' : 'Carica ora'}
@@ -328,7 +370,7 @@ function OtherPCs() {
         <Button variant="ghost" size="sm" disabled={loading} onClick={load}>{loading ? 'Aggiorno…' : 'Aggiorna'}</Button>
       </div>
       {error ? (
-        <p className="text-sm text-accent">{error}</p>
+        <p className="text-sm text-danger-text">{error}</p>
       ) : !list ? (
         <p className="text-sm text-muted">Chiedo a Turso…</p>
       ) : list.length === 0 ? (
@@ -480,8 +522,8 @@ function TelemetryCard({ system }: { system: SystemInfo }) {
   const t = live?.telemetry;
   const problem = telemetryProblem(t);
   let reception: ReactNode = 'In avvio…';
-  if (!live) reception = <span className="text-accent-text">Server non raggiungibile</span>;
-  else if (problem) reception = <span className="text-accent-text">{problem.short}</span>;
+  if (!live) reception = <span className="text-danger-text">Server non raggiungibile</span>;
+  else if (problem) reception = <span className="text-danger-text">{problem.short}</span>;
   else if (t?.port) reception = `In ascolto sulla porta UDP ${t.port}`;
   // Indirizzo dell'overlay da usare in OBS, con l'IP del server (OBS può girare su un altro PC).
   const host = t?.addresses.length ? `${t.addresses[0]}${location.port ? `:${location.port}` : ''}` : location.host;
@@ -524,7 +566,7 @@ function TelemetryCard({ system }: { system: SystemInfo }) {
           </Fragment>
         ))}
       </dl>
-      {problem && <p className="mt-3 rounded-md border border-accent/60 bg-accent/10 px-3 py-2 text-sm">{problem.long}</p>}
+      {problem && <p className="mt-3 rounded-md border border-danger/60 bg-danger/10 px-3 py-2 text-sm">{problem.long}</p>}
     </Card>
   );
 }
@@ -755,19 +797,19 @@ function UpdateSection({ update, onChanged }: { update: UpdateStatus; onChanged:
           ) : u.phase === 'downloading' ? (
             <DownloadProgress update={u} />
           ) : u.available ? (
-            <p className="mb-2 rounded-md border border-accent/60 bg-accent/10 px-3 py-2 text-sm">
+            <p className="mb-2 rounded-md border border-danger/60 bg-danger/10 px-3 py-2 text-sm">
               È disponibile la versione {u.available}
               {u.size > 0 && <> ({formatBytes(u.size)})</>}, non ancora scaricata.
             </p>
           ) : u.staged ? (
-            <p className="mb-2 rounded-md border border-accent/60 bg-accent/10 px-3 py-2 text-sm">
+            <p className="mb-2 rounded-md border border-danger/60 bg-danger/10 px-3 py-2 text-sm">
               La versione {u.staged} è scaricata: verrà installata allo spegnimento del server, oppure con un
               riavvio alle {u.installHour}:00 se nessuno sta giocando.
             </p>
           ) : (
             u.latest && u.latest === u.current && <p className="mb-2 text-sm">Il programma è aggiornato.</p>
           )}
-          {u.error && !u.phase && <p className="mb-2 text-sm text-accent">Non riuscito: {u.error}</p>}
+          {u.error && !u.phase && <p className="mb-2 text-sm text-danger-text">Non riuscito: {u.error}</p>}
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="text-sm text-muted">
               {u.checkedAt ? `Ultimo controllo: ${formatDateTime(u.checkedAt)}` : 'Non ancora controllato'}

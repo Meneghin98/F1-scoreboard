@@ -3,20 +3,19 @@
 // dalle registrazioni.
 import type { PointsMode, PointsPreset, RaceType, ScoringRules } from './types';
 
-// Scuderie proposte per i piloti: la griglia 2025, più quelle del 2026.
+// Scuderie proposte per i piloti: la griglia 2026 (Audi ha preso il posto di Sauber).
 export const TEAMS = [
-  'McLaren',
-  'Ferrari',
-  'Red Bull Racing',
-  'Mercedes',
-  'Aston Martin',
   'Alpine',
-  'Haas',
-  'Racing Bulls',
-  'Williams',
-  'Kick Sauber',
+  'Aston Martin',
   'Audi',
   'Cadillac',
+  'Ferrari',
+  'Haas',
+  'McLaren',
+  'Mercedes',
+  'Racing Bulls',
+  'Red Bull Racing',
+  'Williams',
 ];
 
 // Tipi di gara del torneo. Prove libere e qualifiche mostrano i piazzamenti ma non danno punti.

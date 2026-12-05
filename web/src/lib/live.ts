@@ -49,7 +49,7 @@ export const TYRE_CLASS: Record<string, string> = {
 
 // Colori delle scuderie per la mappa. Il gioco aggiunge l'anno alle squadre
 // delle stagioni passate ("Ferrari '24"): si usa il colore della squadra.
-// Valgono sia i nomi del gioco ("RB", "Sauber") sia quelli proposti per i piloti.
+// Valgono sia i nomi del gioco ("RB", "Sauber" delle stagioni passate) sia quelli proposti per i piloti.
 const TEAM_COLORS: Record<string, string> = {
   Mercedes: '#27f4d2',
   Ferrari: '#e8002d',

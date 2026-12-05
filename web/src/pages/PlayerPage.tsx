@@ -73,7 +73,7 @@ export function PlayerPage({ playerId }: { playerId: number }) {
                       </a>
                     </Td>
                     <Td num className={cx(r.ahead > r.behind && 'font-bold text-green-400')}>{r.ahead}</Td>
-                    <Td num className={cx(r.behind > r.ahead && 'font-bold text-accent-text')}>{r.behind}</Td>
+                    <Td num className={cx(r.behind > r.ahead && 'font-bold text-danger-text')}>{r.behind}</Td>
                   </Tr>
                 ))}
               </tbody>

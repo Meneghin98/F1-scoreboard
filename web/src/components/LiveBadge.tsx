@@ -15,7 +15,7 @@ export function LiveBadge() {
       href={href('live')}
       className={cx(
         'flex items-center gap-2 text-sm hover:text-fg',
-        active ? 'font-semibold' : problem ? 'font-semibold text-accent-text' : 'text-muted',
+        active ? 'font-semibold' : problem ? 'font-semibold text-danger-text' : 'text-muted',
       )}
       title={active ? 'Apri la pagina Live' : problem?.long ?? `Il server è in ascolto sulla porta UDP ${live.telemetry?.port || 20777}`}
     >

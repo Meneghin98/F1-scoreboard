@@ -132,7 +132,7 @@ export function LineupSection({ lineup, onDone }: { lineup: Lineup; onDone: () =
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
           <span className="text-sm text-muted">
             {lineup.error ? (
-              <span className="text-accent-text">
+              <span className="text-danger-text">
                 Salvataggio non riuscito ({lineup.error}): nuovo tentativo tra{' '}
                 <b className="tabular-nums">{formatClock(lineup.secondsLeft ?? 0)}</b>
               </span>

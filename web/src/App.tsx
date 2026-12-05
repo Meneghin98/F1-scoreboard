@@ -90,7 +90,7 @@ function MainApp({ view }: { view: View }) {
 
   return (
     <>
-      <header className="border-t-3 border-accent bg-surface">
+      <header className="app-header border-t-3 border-accent bg-surface text-fg">
         <div className="flex flex-wrap items-center justify-between gap-4 px-6 pt-3 pb-2">
           <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
             <h1 className="text-2xl font-bold tracking-wide">
