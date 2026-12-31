@@ -123,6 +123,7 @@ func (s *Server) dataRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /api/telemetry/sessions/{id}/download", s.handle(s.downloadTelemetrySession))
 	mux.Handle("DELETE /api/telemetry/sessions/{id}", s.handle(s.deleteTelemetrySession))
 	mux.Handle("DELETE /api/telemetry/sessions/unfinished", s.handle(s.deleteUnfinished))
+	mux.Handle("GET /api/telemetry/sessions/{id}/players", s.handle(s.getTelemetryPlayers))
 	mux.Handle("PUT /api/telemetry/sessions/{id}/players", s.handle(s.setTelemetryPlayers))
 	mux.Handle("PUT /api/telemetry/sessions/{id}/race", s.handle(s.setTelemetryRace))
 	mux.Handle("GET /api/telemetry/sessions/{id}/replay", s.handle(s.getReplay))

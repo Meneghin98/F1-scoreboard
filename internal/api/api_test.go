@@ -232,6 +232,7 @@ func TestLiveEndpoints(t *testing.T) {
 		t.Errorf("sessioni %v", sessions)
 	}
 	expectStatus(t, call(t, srv, "GET", "/telemetry/sessions/99/download", nil, nil), 404, "sessione inesistente")
+	expectStatus(t, call(t, srv, "GET", "/telemetry/sessions/99/players", nil, nil), 404, "giocatori di una sessione inesistente")
 	expectStatus(t, call(t, srv, "GET", "/telemetry/sessions/abc/download", nil, nil), 404, "id non numerico")
 }
 

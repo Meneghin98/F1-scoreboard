@@ -1,6 +1,6 @@
 import type {
   BackupInfo, CloudConfigInput, CloudStatus, LineupTournament, RemoteCopy, RemotePC, Player, PlayerProfile, Race, RaceType, RaceWithResults, ResultInput, ScoringRules, SessionRaceInput,
-  SessionRecord, Settings, SettingsSaved, StandingsResponse, StatsResponse, SystemInfo, Tournament,
+  SessionPlayer, SessionRecord, Settings, SettingsSaved, StandingsResponse, StatsResponse, SystemInfo, Tournament,
   ReplayFrame, ReplayInfo, RotationState, Track, TrackMap, TrackRecords, TrackSetup, UnfinishedDeleted, UpdateStatus,
 } from './types';
 
@@ -84,6 +84,7 @@ export const api = {
   sessions: () => request<SessionRecord[]>('/telemetry/sessions'),
   deleteSession: (id: number) => request<void>(`/telemetry/sessions/${id}`, 'DELETE'),
   deleteUnfinished: () => request<UnfinishedDeleted>('/telemetry/sessions/unfinished', 'DELETE'),
+  sessionPlayers: (id: number) => request<SessionPlayer[]>(`/telemetry/sessions/${id}/players`),
   setSessionPlayers: (id: number, players: { carIndex: number; playerId: number | null }[]) =>
     request<void>(`/telemetry/sessions/${id}/players`, 'PUT', { players }),
   setSessionRace: (id: number, race: SessionRaceInput) =>

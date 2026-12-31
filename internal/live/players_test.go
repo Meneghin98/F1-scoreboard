@@ -118,6 +118,14 @@ func TestSessionPlayersAndRaceResults(t *testing.T) {
 		*r.Players[0].PlayerName != "Simone" {
 		t.Fatalf("sessione collegata %+v", r)
 	}
+	// I giocatori di una sola sessione sono gli stessi dell'elenco completo.
+	if players, err := s.SessionPlayers(last.ID); err != nil || len(players) != len(records[0].Players) ||
+		players[0].PlayerName == nil || *players[0].PlayerName != "Simone" {
+		t.Fatalf("giocatori della sessione %+v (%v)", players, err)
+	}
+	if _, err := s.SessionPlayers(9999); !errors.Is(err, ErrSessionNotFound) {
+		t.Errorf("giocatori di una sessione inesistente: %v", err)
+	}
 
 	// Errori di validazione.
 	var invalidErr *InvalidError
