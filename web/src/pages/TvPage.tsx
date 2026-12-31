@@ -4,6 +4,7 @@ import { LiveDot } from '../components/LiveBadge';
 import { NextPair } from '../components/NextPair';
 import { PositionsGained } from '../components/PositionsGained';
 import { TrackMapCard } from '../components/TrackMapCard';
+import { TvAlerts } from '../components/TvAlerts';
 import { TvPlayersCard } from '../components/TvPlayersCard';
 import { Card, ColorDot, cx, rankClass } from '../components/ui';
 import { formatClock, formatLapTime } from '../lib/format';
@@ -62,7 +63,9 @@ export function TvPage() {
           <TvHeader live={live} session={live.session} />
           <div className="grid min-h-0 flex-1 grid-cols-[minmax(30rem,2fr)_3fr] gap-4">
             <TvStandings session={live.session} drivers={live.drivers} />
-            <div className="flex min-h-0 flex-col gap-4">
+            <div className="relative flex min-h-0 flex-col gap-4">
+              {/* Sopra la mappa, per non coprire la classifica. */}
+              <TvAlerts live={live} className="absolute top-[30%] left-1/2 z-10 max-w-[90%] -translate-x-1/2" />
               <TrackMapCard
                 className="mb-0 min-h-0 flex-1"
                 uid={live.session.uid}
