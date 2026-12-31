@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { DriverBadges } from '../components/DriverBadges';
-import { DuelCard } from '../components/DuelCard';
 import { LiveDot } from '../components/LiveBadge';
 import { NextPair } from '../components/NextPair';
 import { PositionsGained } from '../components/PositionsGained';
 import { TrackMapCard } from '../components/TrackMapCard';
+import { TvPlayersCard } from '../components/TvPlayersCard';
 import { Card, ColorDot, cx, rankClass } from '../components/ui';
 import { formatClock, formatLapTime } from '../lib/format';
 import { controllerLabel, isLive, isLoading, SAFETY_CAR, teamColor, TYRE_CLASS } from '../lib/live';
@@ -13,7 +13,7 @@ import type { LiveDriver, LiveSession, LiveSnapshot } from '../lib/types';
 import { useGapTrend } from '../lib/useGapTrend';
 import { useLive } from '../lib/useLive';
 import { usePositionAnimation } from '../lib/usePositionAnimation';
-import { driverGap, fastestLap, TrackRecordInfo, WaitingCard } from './LivePage';
+import { driverGap, fastestLap, fastestSectors, TrackRecordInfo, WaitingCard } from './LivePage';
 
 // Modalità TV: la sessione in corso a schermo intero, con caratteri grandi da
 // leggere dal divano. Niente header né menu; il mouse fa comparire i comandi.
@@ -71,7 +71,13 @@ export function TvPage() {
                 marshalZones={live.session.marshalZones}
                 sectors={live.session.sectors}
               />
-              {live.players.length === 2 && <DuelCard session={live.session} drivers={live.drivers} className="mb-0 flex-none" />}
+              <TvPlayersCard
+                session={live.session}
+                drivers={live.drivers}
+                players={live.players}
+                fastestSectors={fastestSectors(live.drivers)}
+                className="mb-0 flex-none"
+              />
             </div>
           </div>
         </>

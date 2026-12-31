@@ -235,7 +235,8 @@ function SetupTable({ setup: s }: { setup: CarSetup }) {
   );
 }
 
-function damageList({ damage: d }: PlayerCar): [string, number][] {
+// Danni delle parti dell'auto, in %.
+export function damageList({ damage: d }: PlayerCar): [string, number][] {
   return [
     ['Ala ant. sx', d.frontWingLeft],
     ['Ala ant. dx', d.frontWingRight],
@@ -330,6 +331,6 @@ function gearLabel(gear: number): string {
 
 const SEVERITY_CLASS = { ok: '', warn: 'text-sprint', bad: 'text-danger-text' };
 
-function severityClass(value: number, warn: number, bad: number): string {
+export function severityClass(value: number, warn: number, bad: number): string {
   return SEVERITY_CLASS[severity(value, warn, bad)];
 }

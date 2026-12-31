@@ -11,23 +11,27 @@ export function DuelCard({ session, drivers, className }: { session: LiveSession
   const p2 = drivers.find((d) => d.controller === 2);
   if (!p1 || !p2) return null;
 
-  const [ahead, behind] = p1.position < p2.position ? [p1, p2] : [p2, p1];
-  let verdict: string;
-  if (session.isRace) {
-    const laps = ahead.lap - behind.lap;
-    const gap = Math.abs(behind.gapToLeaderMs - ahead.gapToLeaderMs);
-    verdict = laps > 0 && gap > (ahead.bestLapMs || 90_000)
-      ? `davanti di ${laps} ${laps === 1 ? 'giro' : 'giri'}`
-      : `davanti di ${formatSeconds(gap)}`;
-  } else {
-    // Fuori dalla gara le posizioni seguono il miglior giro.
+  const { leader, verdict } = duelVerdict(session, p1, p2);
+  return <DuelLayout p1={p1} p2={p2} leader={leader} verdict={verdict} className={className} />;
+}
+
+// Chi è davanti tra i due giocatori e di quanto: in gara il distacco in pista,
+// fuori dalla gara (dove le posizioni seguono il miglior giro) il confronto dei giri.
+export function duelVerdict(session: LiveSession, p1: LiveDriver, p2: LiveDriver): { leader: LiveDriver; verdict: string } {
+  if (!session.isRace) {
     const [fast, slow] = bestFirst(p1, p2);
-    verdict = fast.bestLapMs && slow.bestLapMs
+    const verdict = fast.bestLapMs && slow.bestLapMs
       ? `più veloce di ${formatSeconds(slow.bestLapMs - fast.bestLapMs)}`
       : 'nessun giro completo per entrambi';
-    return <DuelLayout p1={p1} p2={p2} leader={fast} verdict={verdict} className={className} />;
+    return { leader: fast, verdict };
   }
-  return <DuelLayout p1={p1} p2={p2} leader={ahead} verdict={verdict} className={className} />;
+  const [ahead, behind] = p1.position < p2.position ? [p1, p2] : [p2, p1];
+  const laps = ahead.lap - behind.lap;
+  const gap = Math.abs(behind.gapToLeaderMs - ahead.gapToLeaderMs);
+  const verdict = laps > 0 && gap > (ahead.bestLapMs || 90_000)
+    ? `davanti di ${laps} ${laps === 1 ? 'giro' : 'giri'}`
+    : `davanti di ${formatSeconds(gap)}`;
+  return { leader: ahead, verdict };
 }
 
 function DuelLayout({ p1, p2, leader, verdict, className }: {
@@ -106,7 +110,7 @@ function TyreLabel({ driver: d }: { driver: LiveDriver }) {
 }
 
 // Il pilota del segnapunti se scelto, altrimenti il controller.
-function who(d: LiveDriver): string {
+export function who(d: LiveDriver): string {
   return d.playerName || controllerLabel(d.controller);
 }
 

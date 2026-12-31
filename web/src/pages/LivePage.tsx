@@ -453,7 +453,7 @@ function CompactStandings({ session, drivers }: { session: LiveSession; drivers:
 }
 
 // Migliori settori della sessione: il minimo dei migliori personali.
-function fastestSectors(drivers: LiveDriver[]): number[] {
+export function fastestSectors(drivers: LiveDriver[]): number[] {
   return [0, 1, 2].map((s) => {
     const times = drivers.map((d) => d.bestSectors[s]).filter(Boolean);
     return times.length ? Math.min(...times) : 0;
