@@ -837,6 +837,13 @@ func raceSpecOf(tx dbtx, sessionID int64, raceType string) (raceSpec, error) {
 // linkRace sposta la sessione su un'altra gara (o nessuna, con nil) e
 // aggiorna i risultati di entrambe le gare.
 func linkRace(tx dbtx, sessionID int64, raceID *int64) error {
+	return linkRaceTo(tx, sessionID, raceID, false)
+}
+
+// linkRaceTo è linkRace; con retry la sessione è un nuovo tentativo della gara
+// (vedi retriedRace) e ne sostituisce i risultati anche se la gara ha già una
+// registrazione con la classifica finale, che resta collegata.
+func linkRaceTo(tx dbtx, sessionID int64, raceID *int64, retry bool) error {
 	oldRace, err := sessionRace(tx, sessionID)
 	if err != nil {
 		return err
@@ -852,7 +859,7 @@ func linkRace(tx dbtx, sessionID int64, raceID *int64) error {
 			if err != nil {
 				return err
 			}
-			if current != 0 && current != sessionID {
+			if current != 0 && current != sessionID && !retry {
 				return invalid("La gara ha già una registrazione con la classifica finale: spostala prima in un'altra gara")
 			}
 		}

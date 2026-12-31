@@ -1,19 +1,21 @@
 import { useEffect, useRef, useState } from 'react';
 import { DriverBadges } from '../components/DriverBadges';
-import { DuelCard } from '../components/DuelCard';
 import { LiveDot } from '../components/LiveBadge';
 import { NextPair } from '../components/NextPair';
 import { PositionsGained } from '../components/PositionsGained';
-import { EVENT_KIND, EventText } from '../components/RaceControlCard';
 import { TrackMapCard } from '../components/TrackMapCard';
+import { TvAlerts } from '../components/TvAlerts';
+import { TvPlayersCard } from '../components/TvPlayersCard';
+import { TvSummary } from '../components/TvSummary';
 import { Card, ColorDot, cx, rankClass } from '../components/ui';
-import { formatClock, formatGap, formatLapTime } from '../lib/format';
+import { formatClock, formatLapTime } from '../lib/format';
 import { controllerLabel, isLive, isLoading, SAFETY_CAR, teamColor, TYRE_CLASS } from '../lib/live';
 import { href } from '../lib/route';
-import type { LiveDriver, LiveSession, LiveSnapshot, RaceEvent } from '../lib/types';
+import type { LiveDriver, LiveSession, LiveSnapshot } from '../lib/types';
+import { useGapTrend } from '../lib/useGapTrend';
 import { useLive } from '../lib/useLive';
 import { usePositionAnimation } from '../lib/usePositionAnimation';
-import { WaitingCard } from './LivePage';
+import { driverGap, equalizePlayers, fastestLap, fastestSectors, TrackRecordInfo, WaitingCard } from './LivePage';
 
 // Modalità TV: la sessione in corso a schermo intero, con caratteri grandi da
 // leggere dal divano. Niente header né menu; il mouse fa comparire i comandi.
@@ -25,6 +27,8 @@ export function TvPage() {
     document.addEventListener('fullscreenchange', onChange);
     return () => document.removeEventListener('fullscreenchange', onChange);
   }, []);
+  const summary = useLastFinished(live);
+  const nextPair = live?.lineup?.stage === 'saved' || !isLive(live);
 
   return (
     <div className="group flex h-screen flex-col gap-4 overflow-hidden p-5">
@@ -46,6 +50,16 @@ export function TvPage() {
 
       {!live ? (
         <p className="m-auto text-2xl text-muted">Connessione al server in corso…</p>
+      ) : summary && (!isLive(live) || isLoading(live.session) || live.finished) ? (
+        // Sessione finita: il riepilogo resta finché non ne parte un'altra, anche
+        // mentre il gioco è nei menù o carica la successiva.
+        <div className="m-auto flex w-full max-w-6xl flex-col gap-4">
+          {isLive(live) && isLoading(live.session) && (
+            <p className="flex items-center justify-center gap-3 text-2xl font-bold"><LiveDot active /> Sessione in caricamento…</p>
+          )}
+          {nextPair && <NextPair rotation={live.rotation} large className="mb-0" />}
+          <TvSummary session={summary.session} drivers={summary.drivers} className="mb-0" />
+        </div>
       ) : !isLive(live) ? (
         <div className="m-auto w-full max-w-3xl">
           <NextPair rotation={live.rotation} large />
@@ -58,14 +72,12 @@ export function TvPage() {
         </div>
       ) : (
         <>
-          {live.finished && live.lineup?.stage === 'saved' && <NextPair rotation={live.rotation} large className="mb-0 flex-none" />}
           <TvHeader live={live} session={live.session} />
           <div className="grid min-h-0 flex-1 grid-cols-[minmax(30rem,2fr)_3fr] gap-4">
-            <div className="flex min-h-0 flex-col gap-4">
-              <TvStandings session={live.session} drivers={live.drivers} />
-              <TvEvents events={live.events} drivers={live.drivers} />
-            </div>
-            <div className="flex min-h-0 flex-col gap-4">
+            <TvStandings session={live.session} drivers={live.drivers} />
+            <div className="relative flex min-h-0 flex-col gap-4">
+              {/* Sopra la mappa, per non coprire la classifica. */}
+              <TvAlerts live={live} className="absolute top-[30%] left-1/2 z-10 max-w-[90%] -translate-x-1/2" />
               <TrackMapCard
                 className="mb-0 min-h-0 flex-1"
                 uid={live.session.uid}
@@ -74,13 +86,32 @@ export function TvPage() {
                 marshalZones={live.session.marshalZones}
                 sectors={live.session.sectors}
               />
-              {live.players.length === 2 && <DuelCard session={live.session} drivers={live.drivers} className="mb-0 flex-none" />}
+              <TvPlayersCard
+                session={live.session}
+                drivers={live.drivers}
+                // Come nella pagina Live: gli stessi dati per tutti i giocatori.
+                players={equalizePlayers(live.players)}
+                fastestSectors={fastestSectors(live.drivers)}
+                className="mb-0 flex-none"
+              />
             </div>
           </div>
         </>
       )}
     </div>
   );
+}
+
+// L'ultima sessione finita vista dalla pagina, con la classifica finale; null
+// quando ne è in corso un'altra. Vive solo nella pagina: ricaricandola si perde.
+function useLastFinished(live: LiveSnapshot | null): { session: LiveSession; drivers: LiveDriver[] } | null {
+  const [last, setLast] = useState<{ session: LiveSession; drivers: LiveDriver[] } | null>(null);
+  useEffect(() => {
+    if (!isLive(live) || isLoading(live.session)) return;
+    if (live.finished && live.drivers.length) setLast({ session: live.session, drivers: live.drivers });
+    else if (!live.finished) setLast(null);
+  }, [live]);
+  return last;
 }
 
 function TvHeader({ live, session: s }: { live: LiveSnapshot; session: LiveSession }) {
@@ -98,6 +129,8 @@ function TvHeader({ live, session: s }: { live: LiveSnapshot; session: LiveSessi
           <div className="text-3xl font-extrabold">{s.track}</div>
           <div className="text-lg text-muted">{s.type}</div>
         </div>
+        {/* Record del circuito per il tipo di sessione: in gara quello in gara, altrimenti in qualifica. */}
+        <TrackRecordInfo session={s} drivers={live.drivers} className="ml-4 border-l border-line pl-6 text-xl" />
       </div>
       <div className="flex items-center gap-4">
         {s.safetyCar > 0 && !live.finished && (
@@ -134,9 +167,15 @@ function visibleDrivers(drivers: LiveDriver[], capacity: number): LiveDriver[] {
   return drivers.filter((d) => kept.has(d.carIndex));
 }
 
-// Classifica a caratteri grandi: posizione, pilota, distacco e gomme.
+// Dimensione del testo delle righe, anche nell'intestazione: le colonne si allineano.
+const ROW_TEXT = 'text-[clamp(0.9rem,2.1vh,1.6rem)]';
+
+// Classifica a caratteri grandi: posizione, pilota, distacchi dall'auto davanti
+// e dal primo (con la tendenza dell'ultimo giro) e gomme.
 function TvStandings({ session, drivers }: { session: LiveSession; drivers: LiveDriver[] }) {
-  const fastest = Math.min(...drivers.map((d) => d.bestLapMs).filter(Boolean));
+  const fastest = fastestLap(drivers);
+  const trend = useGapTrend(session.uid, session.isRace, drivers);
+  const byPosition = new Map(drivers.map((d) => [d.position, d]));
   // Quante righe ci stanno: l'altezza della scheda dipende dalla pagina, non dalle righe.
   const ref = useRef<HTMLDivElement>(null);
   const [capacity, setCapacity] = useState(Number.POSITIVE_INFINITY);
@@ -158,17 +197,27 @@ function TvStandings({ session, drivers }: { session: LiveSession; drivers: Live
   usePositionAnimation(ref, shown);
 
   return (
-    <Card ref={ref} className="mb-0 flex min-h-0 flex-1 flex-col p-2">
+    <Card className="mb-0 flex min-h-0 flex-1 flex-col p-2">
+      <div className={cx('flex items-end gap-3 px-3 pb-1 text-muted', ROW_TEXT)}>
+        <span className="flex-1" />
+        <span className={GAP_COLUMN}><span className="text-[0.55em] uppercase">Davanti</span></span>
+        <span className={TREND_COLUMN} />
+        <span className={GAP_COLUMN}><span className="text-[0.55em] uppercase">Dal primo</span></span>
+        <span className="w-[1.4em] text-[0.7em]" />
+      </div>
+      <div ref={ref} className="flex min-h-0 flex-1 flex-col">
       {shown.map((d, i) => {
-        const gap = d.position === 1
-          ? (session.isRace ? `Giro ${d.lap}` : formatLapTime(d.bestLapMs))
-          : session.isRace ? formatGap(d.gapToLeaderMs) : d.bestLapMs ? formatGap(d.bestLapMs - fastest) : '–';
+        const [toLeader, toAhead] = driverGap(session, d, byPosition.get(d.position - 1), fastest);
+        // Accanto al primo: il giro in gara, il miglior tempo in prova e qualifica.
+        const leaderInfo = session.isRace ? `Giro ${d.lap}` : formatLapTime(d.bestLapMs);
+        const delta = trend.get(d.carIndex);
         return (
           <div
             key={d.carIndex}
             data-car={d.carIndex}
             className={cx(
-              'flex min-h-0 flex-1 items-center gap-3 rounded-md px-3 text-[clamp(0.9rem,2.1vh,1.6rem)]',
+              'flex min-h-0 flex-1 items-center gap-3 rounded-md px-3',
+              ROW_TEXT,
               d.controller > 0 && 'bg-surface-2',
               // Piloti nascosti tra questa riga e la precedente.
               i > 0 && d.position !== shown[i - 1].position + 1 && 'rounded-t-none border-t border-dashed border-line',
@@ -195,38 +244,31 @@ function TvStandings({ session, drivers }: { session: LiveSession; drivers: Live
               <DriverBadges driver={d} fastestLap={!!d.bestLapMs && d.bestLapMs === fastest} />
               {d.penaltiesSec > 0 && <span className="shrink-0 text-[0.7em] font-bold text-danger-text">+{d.penaltiesSec}s</span>}
             </span>
-            <span className="tabular-nums text-muted">{gap}</span>
-            {d.tyre && (
-              <span
-                className={cx(
-                  'inline-flex size-[1.4em] shrink-0 items-center justify-center rounded-full border-2 text-[0.7em] font-extrabold',
-                  TYRE_CLASS[d.tyre],
-                )}
-              >
-                {d.tyre}
-              </span>
-            )}
+            <span className={cx(GAP_COLUMN, 'tabular-nums text-muted')}>{toAhead}</span>
+            <span className={cx(TREND_COLUMN, 'tabular-nums font-bold', delta && (delta < 0 ? 'text-green-400' : 'text-danger-text'))}>
+              {/* La freccia segue il distacco: in giù se si avvicina, in su se perde terreno. */}
+              {delta ? `${delta < 0 ? '▼' : '▲'}${(Math.abs(delta) / 1000).toFixed(1)}` : ''}
+            </span>
+            <span className={cx(GAP_COLUMN, 'tabular-nums', d.position === 1 ? 'font-bold' : 'text-muted')}>
+              {d.position === 1 ? leaderInfo : toLeader}
+            </span>
+            {/* Senza gomma nota resta lo spazio, per non spostare le colonne. */}
+            <span
+              className={cx(
+                'inline-flex size-[1.4em] shrink-0 items-center justify-center rounded-full text-[0.7em] font-extrabold',
+                d.tyre && cx('border-2', TYRE_CLASS[d.tyre]),
+              )}
+            >
+              {d.tyre}
+            </span>
           </div>
         );
       })}
+      </div>
     </Card>
   );
 }
 
-// Gli ultimi messaggi della direzione gara, dal più recente.
-function TvEvents({ events, drivers }: { events: RaceEvent[]; drivers: LiveDriver[] }) {
-  const last = events.slice(-4).reverse();
-  if (!last.length) return null;
-  return (
-    <Card className="mb-0 flex flex-none flex-col gap-1.5 text-lg">
-      {last.map((e) => (
-        <div key={e.id} className="flex gap-3">
-          <span className={cx('w-32 shrink-0 text-sm leading-7 font-bold uppercase', EVENT_KIND[e.kind]?.className)}>
-            {EVENT_KIND[e.kind]?.label ?? e.kind}
-          </span>
-          <span className="truncate"><EventText event={e} drivers={drivers} /></span>
-        </div>
-      ))}
-    </Card>
-  );
-}
+// Colonne dei distacchi, larghe abbastanza per "+1:23.456".
+const GAP_COLUMN = 'w-[5.2em] shrink-0 text-right';
+const TREND_COLUMN = 'w-[3.6em] shrink-0 text-[0.6em]';

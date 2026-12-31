@@ -184,6 +184,20 @@ func (s *Server) deleteUnfinished(w http.ResponseWriter, r *http.Request) error 
 	return writeJSON(w, http.StatusOK, map[string]any{"deletedSessions": deleted, "freedBytes": freed})
 }
 
+// getTelemetryPlayers restituisce i giocatori di una sessione con il pilota del
+// segnapunti associato: la pagina Gare li modifica senza caricare tutte le sessioni.
+func (s *Server) getTelemetryPlayers(w http.ResponseWriter, r *http.Request) error {
+	id, err := sessionID(r)
+	if err != nil {
+		return err
+	}
+	players, err := s.live.SessionPlayers(id)
+	if err := sessionError(err); err != nil {
+		return err
+	}
+	return writeJSON(w, http.StatusOK, players)
+}
+
 // setTelemetryPlayers cambia i piloti associati ai giocatori di una sessione.
 // Body: { "players": [{ "carIndex": 3, "playerId": 1 }, { "carIndex": 5, "playerId": null }] }
 func (s *Server) setTelemetryPlayers(w http.ResponseWriter, r *http.Request) error {

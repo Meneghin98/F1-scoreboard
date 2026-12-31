@@ -1,18 +1,20 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { api, type RaceInput } from '../lib/api';
 import { useConfirm } from '../lib/confirm';
 import { givesPoints, RACE_TYPES, raceTypeLabel } from '../lib/f1';
 import { formatDate, formatLapTime, raceLabels } from '../lib/format';
-import { href } from '../lib/route';
+import { href, setFilters, useFilter } from '../lib/route';
 import type { Player, RaceRecording, RaceType, RaceWithResults, ScoringRules, Tournament } from '../lib/types';
 import { useLoad } from '../lib/useLoad';
 import { useToast } from '../lib/toast';
 import { ResultsEditor } from '../components/ResultsEditor';
+import { playerChangedMessage, SessionPlayersTable } from '../components/SessionPlayersTable';
 import { TournamentSelect, useTournamentFilter } from '../components/TournamentFilter';
 import { Button, buttonClass, Card, cx, dnfClass, Empty, fieldClass, Loading, PageToolbar, rankClass, Table, Td, Th, Tr } from '../components/ui';
 
-// Cosa si sta modificando di una gara: i risultati o circuito, tipo e data.
-type Editing = { raceId: number; what: 'results' | 'details' } | null;
+// Cosa si sta modificando di una gara: i risultati, circuito, tipo e data, o i
+// piloti della registrazione da cui vengono i risultati.
+type Editing = { raceId: number; what: 'results' | 'details' | 'drivers' } | null;
 
 // Le gare del torneo con i risultati, e i punti calcolati con le sue regole.
 // In "Nessun torneo" (free), eliminando una gara la registrazione resta senza torneo.
@@ -118,6 +120,7 @@ function Races({ tournament }: { tournament: Tournament }) {
             setEditing(null);
             await reload();
           }}
+          onReload={reload}
         />
       ) : <Empty>Nessuna gara in questo torneo.</Empty>)}
     </>
@@ -163,10 +166,30 @@ interface RaceListProps {
   onResync: (race: RaceWithResults) => void;
   onSaveDetails: (race: RaceWithResults, input: RaceInput) => void;
   onSaved: () => Promise<void>;
+  onReload: () => Promise<void>; // ricarica senza chiudere quello che si sta modificando
 }
 
-function RaceList({ races, players, rules, editing, onEdit, onDelete, onResync, onSaveDetails, onSaved }: RaceListProps) {
+// Quanto resta evidenziata la gara aperta da un link (es. dalla classifica).
+const HIGHLIGHT_MS = 3000;
+
+// Gara indicata nell'indirizzo (#/races?gara=12): la pagina la porta in vista e
+// la evidenzia per qualche secondo, poi toglie il filtro dall'indirizzo.
+function useHighlightedRace(races: RaceWithResults[]) {
+  const raw = useFilter('gara');
+  const id = raw && races.some((r) => String(r.id) === raw) ? Number(raw) : null;
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (id === null) return;
+    ref.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    const timer = setTimeout(() => setFilters({ gara: null }), HIGHLIGHT_MS);
+    return () => clearTimeout(timer);
+  }, [id]);
+  return { highlighted: id, ref };
+}
+
+function RaceList({ races, players, rules, editing, onEdit, onDelete, onResync, onSaveDetails, onSaved, onReload }: RaceListProps) {
   const labels = raceLabels(races);
+  const { highlighted, ref } = useHighlightedRace(races);
   const playerName = (id: number) => players.find((p) => p.id === id)?.name ?? '?';
 
   // La più recente in cima; le etichette (G1, G2…) restano in ordine cronologico.
@@ -175,7 +198,11 @@ function RaceList({ races, players, rules, editing, onEdit, onDelete, onResync, 
     const source = race.recordings.find((r) => r.source);
     const replay = source ?? race.recordings[0];
     return (
-      <Card key={race.id}>
+      <Card
+        key={race.id}
+        ref={race.id === highlighted ? ref : undefined}
+        className={cx('transition-shadow duration-500', race.id === highlighted && 'border-accent ring-2 ring-accent')}
+      >
         {what === 'details' ? (
           <form
             className="flex flex-wrap gap-2"
@@ -223,6 +250,16 @@ function RaceList({ races, players, rules, editing, onEdit, onDelete, onResync, 
                   <Button variant="ghost" size="sm" onClick={() => onEdit({ raceId: race.id, what: 'details' })}>
                     Modifica gara
                   </Button>
+                  {source && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      title="Chi guidava le auto dei giocatori nella registrazione da cui vengono i risultati"
+                      onClick={() => onEdit({ raceId: race.id, what: 'drivers' })}
+                    >
+                      Modifica piloti
+                    </Button>
+                  )}
                   <Button size="sm" onClick={() => onEdit({ raceId: race.id, what: 'results' })}>
                     {race.results.length ? 'Modifica risultati' : 'Inserisci risultati'}
                   </Button>
@@ -231,6 +268,9 @@ function RaceList({ races, players, rules, editing, onEdit, onDelete, onResync, 
               <Button variant="ghost" size="sm" onClick={() => onDelete(race)}>Elimina</Button>
             </div>
           </div>
+        )}
+        {what === 'drivers' && source && (
+          <RaceDrivers race={race} sessionId={source.id} players={players} onReload={onReload} onClose={() => onEdit(null)} />
         )}
         {what === 'results' ? (
           <ResultsEditor
@@ -246,6 +286,39 @@ function RaceList({ races, players, rules, editing, onEdit, onDelete, onResync, 
       </Card>
     );
   });
+}
+
+// Piloti della registrazione da cui vengono i risultati della gara, come nella
+// pagina Registrazioni: cambiandoli si aggiornano risultati e classifica.
+function RaceDrivers({ race, sessionId, players, onReload, onClose }: {
+  race: RaceWithResults;
+  sessionId: number;
+  players: Player[];
+  onReload: () => Promise<void>;
+  onClose: () => void;
+}) {
+  const { run, toast } = useToast();
+  const { data: sessionPlayers, reload } = useLoad(() => api.sessionPlayers(sessionId), [sessionId]);
+
+  function handleChange(carIndex: number, playerId: number | null) {
+    run(async () => {
+      await api.setSessionPlayers(sessionId, [{ carIndex, playerId }]);
+      await Promise.all([reload(), onReload()]);
+      toast(playerChangedMessage(race.manual_results));
+    });
+  }
+
+  return (
+    <div className="mt-3 rounded-lg border border-line p-3">
+      <div className="mb-2 flex items-center justify-between gap-4">
+        <h4 className="font-bold">Piloti della registrazione</h4>
+        <Button variant="ghost" size="sm" onClick={onClose}>Fine</Button>
+      </div>
+      {!sessionPlayers ? <Loading /> : (
+        <SessionPlayersTable sessionPlayers={sessionPlayers} players={players} hasResults onChange={handleChange} />
+      )}
+    </div>
+  );
 }
 
 // Risultati di una gara: posizione, pilota, giro veloce e punti. Il miglior

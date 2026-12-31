@@ -160,11 +160,35 @@ func (s *Service) Sessions() ([]SessionRecord, error) {
 
 // addPlayers aggiunge alle sessioni i loro giocatori, in ordine d'arrivo.
 func (s *Service) addPlayers(records []SessionRecord, byID map[int64]int) error {
+	return s.eachPlayer("", nil, func(sessionID int64, p SessionPlayer) {
+		if i, ok := byID[sessionID]; ok {
+			records[i].Players = append(records[i].Players, p)
+		}
+	})
+}
+
+// SessionPlayers restituisce i giocatori di una sola sessione, in ordine
+// d'arrivo: come in Sessions, senza leggere tutte le altre.
+func (s *Service) SessionPlayers(sessionID int64) ([]SessionPlayer, error) {
+	if _, err := sessionRace(s.db, sessionID); err != nil {
+		return nil, err // ErrSessionNotFound se la sessione non esiste
+	}
+	players := []SessionPlayer{}
+	err := s.eachPlayer("WHERE tp.session_id = ?", []any{sessionID}, func(_ int64, p SessionPlayer) {
+		players = append(players, p)
+	})
+	return players, err
+}
+
+// eachPlayer chiama add per ogni giocatore delle sessioni scelte da where
+// (vuoto per tutte), per sessione e in ordine d'arrivo.
+func (s *Service) eachPlayer(where string, args []any, add func(sessionID int64, p SessionPlayer)) error {
 	rows, err := s.db.Query(`
 		SELECT tp.session_id, tp.car_index, tp.name, tp.team, tp.race_number, tp.position, tp.result_status,
 		       tp.player_id, p.name
 		FROM telemetry_players tp LEFT JOIN players p ON p.id = tp.player_id
-		ORDER BY tp.session_id, tp.position IS NULL, tp.position, tp.car_index`)
+		`+where+`
+		ORDER BY tp.session_id, tp.position IS NULL, tp.position, tp.car_index`, args...)
 	if err != nil {
 		return err
 	}
@@ -181,9 +205,7 @@ func (s *Service) addPlayers(records []SessionRecord, byID map[int64]int) error 
 			return err
 		}
 		p.DNF = status != nil && !classified(status)
-		if i, ok := byID[sessionID]; ok {
-			records[i].Players = append(records[i].Players, p)
-		}
+		add(sessionID, p)
 	}
 	return rows.Err()
 }

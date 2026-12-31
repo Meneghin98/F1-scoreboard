@@ -5,13 +5,14 @@ import { raceTypeLabel } from '../lib/f1';
 import { formatBytes, formatDate, formatDateTime, formatDuration } from '../lib/format';
 import { href, setFilters, useFilter } from '../lib/route';
 import { useToast } from '../lib/toast';
-import type { Player, SessionPlayer, SessionRecord, Tournament } from '../lib/types';
+import type { Player, SessionRecord, Tournament } from '../lib/types';
 import { useLoad } from '../lib/useLoad';
 import { AssignRaceDialog } from '../components/AssignRaceDialog';
 import { LiveDot } from '../components/LiveBadge';
+import { playerChangedMessage, SessionPlayersTable } from '../components/SessionPlayersTable';
 import { ALL_TOURNAMENTS, TournamentSelect, UNASSIGNED, useTournamentFilter } from '../components/TournamentFilter';
 import {
-  Button, buttonClass, Card, cx, dnfClass, Empty, fieldSmClass, Filter, Loading, PageToolbar, rankClass, Table, Td, Th, Tr,
+  Button, buttonClass, Card, cx, Empty, fieldSmClass, Filter, Loading, PageToolbar,
 } from '../components/ui';
 
 // Voce "tutti" dei filtri pilota e circuito: nell'indirizzo non c'è.
@@ -76,9 +77,7 @@ export function RecordingsPage({ tournaments }: { tournaments: Tournament[] }) {
       await api.setSessionPlayers(session.id, [{ carIndex, playerId }]);
       await reload();
       if (session.race && session.providesResults) {
-        toast(session.race.manualResults
-          ? 'I risultati della gara sono stati modificati a mano e non cambiano: ripristinali dalla pagina Gare'
-          : 'Risultati della gara e classifica aggiornati');
+        toast(playerChangedMessage(session.race.manualResults));
       }
     });
   }
@@ -258,63 +257,9 @@ function RecordingCard({ session: s, players, onAssign, onDelete, onPlayerChange
       ) : !humans ? (
         <p className="mt-3 text-sm text-muted">Nessun giocatore umano trovato nella registrazione.</p>
       ) : (
-        <SessionPlayers session={s} players={players} onChange={onPlayerChange} />
+        <SessionPlayersTable sessionPlayers={s.players} players={players} hasResults={s.hasClassification} onChange={onPlayerChange} />
       )}
     </Card>
   );
 }
 
-interface SessionPlayersProps {
-  session: SessionRecord;
-  players: Player[];
-  onChange: (carIndex: number, playerId: number | null) => void;
-}
-
-// Giocatori della sessione, con il pilota del segnapunti che guidava ciascuna auto.
-function SessionPlayers({ session, players, onChange }: SessionPlayersProps) {
-  const hasResults = session.hasClassification;
-  return (
-    <>
-      <Table>
-        <thead>
-          <tr>
-            {hasResults && <Th>Pos</Th>}
-            <Th>Nel gioco</Th>
-            <Th className="text-right">Pilota</Th>
-          </tr>
-        </thead>
-        <tbody>
-          {session.players.map((p) => (
-            <Tr key={p.carIndex}>
-              {hasResults && <Td className={p.dnf ? dnfClass : rankClass(p.position)}>{positionLabel(p)}</Td>}
-              <Td>
-                {p.name} <span className="text-sm text-muted">{p.team} #{p.raceNumber}</span>
-              </Td>
-              <Td className="text-right">
-                <select
-                  aria-label={`Pilota di ${p.name}`}
-                  className={cx(fieldSmClass, 'min-w-40', !p.playerId && 'text-muted')}
-                  value={p.playerId ?? ''}
-                  onChange={(e) => onChange(p.carIndex, e.target.value ? Number(e.target.value) : null)}
-                >
-                  <option value="">Nessun pilota</option>
-                  {players.map((pl) => <option key={pl.id} value={pl.id}>{pl.name}</option>)}
-                </select>
-              </Td>
-            </Tr>
-          ))}
-        </tbody>
-      </Table>
-      {!players.length && (
-        <p className="mt-2 text-sm text-muted">
-          Per associare i giocatori <a href={href('players')} className="underline hover:text-fg">aggiungi i piloti</a>.
-        </p>
-      )}
-    </>
-  );
-}
-
-function positionLabel(p: SessionPlayer): string {
-  if (p.dnf) return 'DNF';
-  return p.position ? String(p.position) : '–';
-}
