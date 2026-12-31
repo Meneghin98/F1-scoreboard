@@ -106,7 +106,16 @@ function Standings({ tournamentId }: { tournamentId: number }) {
           <tbody>
             {races.map((race) => (
               <Tr key={race.id} className="group hover:bg-surface-2">
-                <Th className={stickyClass} title={race.track}>{labels.get(race.id)}</Th>
+                <Th className={stickyClass}>
+                  {/* Apre la gara nella pagina Gare, evidenziata: da lì risultati, piloti e replay. */}
+                  <a
+                    href={href('races', undefined, { torneo: tournamentId, gara: race.id })}
+                    className="hover:text-fg hover:underline"
+                    title={`${race.track}: apri la gara`}
+                  >
+                    {labels.get(race.id)}
+                  </a>
+                </Th>
                 {standings.map((s) => <RaceCell key={s.player_id} standing={s} race={race} playersMode={playersMode} />)}
                 {counters && COUNTERS.map((c, i) => {
                   const n = race[c.key];

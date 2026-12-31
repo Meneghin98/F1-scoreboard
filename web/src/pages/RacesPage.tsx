@@ -1,9 +1,9 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { api, type RaceInput } from '../lib/api';
 import { useConfirm } from '../lib/confirm';
 import { givesPoints, RACE_TYPES, raceTypeLabel } from '../lib/f1';
 import { formatDate, formatLapTime, raceLabels } from '../lib/format';
-import { href } from '../lib/route';
+import { href, setFilters, useFilter } from '../lib/route';
 import type { Player, RaceRecording, RaceType, RaceWithResults, ScoringRules, Tournament } from '../lib/types';
 import { useLoad } from '../lib/useLoad';
 import { useToast } from '../lib/toast';
@@ -165,8 +165,27 @@ interface RaceListProps {
   onSaved: () => Promise<void>;
 }
 
+// Quanto resta evidenziata la gara aperta da un link (es. dalla classifica).
+const HIGHLIGHT_MS = 3000;
+
+// Gara indicata nell'indirizzo (#/races?gara=12): la pagina la porta in vista e
+// la evidenzia per qualche secondo, poi toglie il filtro dall'indirizzo.
+function useHighlightedRace(races: RaceWithResults[]) {
+  const raw = useFilter('gara');
+  const id = raw && races.some((r) => String(r.id) === raw) ? Number(raw) : null;
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (id === null) return;
+    ref.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    const timer = setTimeout(() => setFilters({ gara: null }), HIGHLIGHT_MS);
+    return () => clearTimeout(timer);
+  }, [id]);
+  return { highlighted: id, ref };
+}
+
 function RaceList({ races, players, rules, editing, onEdit, onDelete, onResync, onSaveDetails, onSaved }: RaceListProps) {
   const labels = raceLabels(races);
+  const { highlighted, ref } = useHighlightedRace(races);
   const playerName = (id: number) => players.find((p) => p.id === id)?.name ?? '?';
 
   // La più recente in cima; le etichette (G1, G2…) restano in ordine cronologico.
@@ -175,7 +194,11 @@ function RaceList({ races, players, rules, editing, onEdit, onDelete, onResync, 
     const source = race.recordings.find((r) => r.source);
     const replay = source ?? race.recordings[0];
     return (
-      <Card key={race.id}>
+      <Card
+        key={race.id}
+        ref={race.id === highlighted ? ref : undefined}
+        className={cx('transition-shadow duration-500', race.id === highlighted && 'border-accent ring-2 ring-accent')}
+      >
         {what === 'details' ? (
           <form
             className="flex flex-wrap gap-2"
