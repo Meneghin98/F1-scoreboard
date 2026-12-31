@@ -15,7 +15,7 @@ import type { LiveDriver, LiveSession, LiveSnapshot } from '../lib/types';
 import { useGapTrend } from '../lib/useGapTrend';
 import { useLive } from '../lib/useLive';
 import { usePositionAnimation } from '../lib/usePositionAnimation';
-import { driverGap, fastestLap, fastestSectors, TrackRecordInfo, WaitingCard } from './LivePage';
+import { driverGap, equalizePlayers, fastestLap, fastestSectors, TrackRecordInfo, WaitingCard } from './LivePage';
 
 // Modalità TV: la sessione in corso a schermo intero, con caratteri grandi da
 // leggere dal divano. Niente header né menu; il mouse fa comparire i comandi.
@@ -89,7 +89,8 @@ export function TvPage() {
               <TvPlayersCard
                 session={live.session}
                 drivers={live.drivers}
-                players={live.players}
+                // Come nella pagina Live: gli stessi dati per tutti i giocatori.
+                players={equalizePlayers(live.players)}
                 fastestSectors={fastestSectors(live.drivers)}
                 className="mb-0 flex-none"
               />

@@ -92,8 +92,13 @@ function LastLap({ driver: d, fastestSectors }: { driver: LiveDriver; fastestSec
 
 // Danni delle parti: sempre tutte, così l'altezza del riquadro non cambia.
 function Damage({ car }: { car: PlayerCar }) {
+  // Come nella pagina Live: se il gioco li nasconde al giocatore 2, si nascondono anche all'1.
   if (car.restricted) {
-    return <p className="text-muted">Danni non inviati dal gioco in split-screen.</p>;
+    return (
+      <p className="text-muted">
+        {car.controller === 1 ? 'Danni nascosti come per P2.' : 'Danni non inviati dal gioco per questa auto.'}
+      </p>
+    );
   }
   const d = car.damage;
   return (

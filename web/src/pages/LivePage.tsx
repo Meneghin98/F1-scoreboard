@@ -151,7 +151,7 @@ interface LiveBoardProps {
 }
 
 // Toglie a ogni auto i dati riservati se almeno una li ha nascosti dal gioco.
-function equalizePlayers(players: PlayerCar[]): PlayerCar[] {
+export function equalizePlayers(players: PlayerCar[]): PlayerCar[] {
   if (!players.some((car) => car.restricted)) return players;
   return players.map((car) => (car.restricted ? car : { ...car, restricted: true, tyreSets: [], setup: null }));
 }
