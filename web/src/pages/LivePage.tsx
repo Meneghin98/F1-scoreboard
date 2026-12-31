@@ -349,7 +349,11 @@ export function SessionCard({ live, session: s, indicator, record, actions, summ
 // Record del circuito adatto alla sessione, in tutti i tornei: in gara quello in
 // gara, altrimenti quello in qualifica (anche in prova, come riferimento). Se un
 // pilota del segnapunti lo batte in una sessione che conta, compare il nuovo record.
-function TrackRecordInfo({ session: s, drivers }: { session: LiveSession; drivers: LiveDriver[] }) {
+export function TrackRecordInfo({ session: s, drivers, className = 'text-sm' }: {
+  session: LiveSession;
+  drivers: LiveDriver[];
+  className?: string;
+}) {
   const { data } = useLoad(async () => (s.trackId >= 0 ? api.trackRecords(s.trackId) : null), [s.trackId]);
   if (!data) return null;
   const record = s.isRace ? data.race : data.qualifying;
@@ -361,7 +365,7 @@ function TrackRecordInfo({ session: s, drivers }: { session: LiveSession; driver
     : undefined;
   if (best && (!record || best.bestLapMs < record.lapMs)) {
     return (
-      <div className="text-sm" title={record ? `Record precedente: ${record.name}, ${formatLapTime(record.lapMs)}` : undefined}>
+      <div className={className} title={record ? `Record precedente: ${record.name}, ${formatLapTime(record.lapMs)}` : undefined}>
         <span className="font-semibold text-purple-400">Nuovo {label.toLowerCase()}</span>{' '}
         <span className="font-bold text-purple-400 tabular-nums">{formatLapTime(best.bestLapMs)}</span>{' '}
         <span className="inline-flex items-center gap-1.5"><ColorDot color={best.playerColor} />{best.playerName}</span>
@@ -369,9 +373,9 @@ function TrackRecordInfo({ session: s, drivers }: { session: LiveSession; driver
       </div>
     );
   }
-  if (!record) return <div className="text-sm text-muted">{label}: ancora nessuno</div>;
+  if (!record) return <div className={cx(className, 'text-muted')}>{label}: ancora nessuno</div>;
   return (
-    <div className="text-sm" title={`${record.sessionType} · ${formatUtcDate(record.date)}`}>
+    <div className={className} title={`${record.sessionType} · ${formatUtcDate(record.date)}`}>
       <span className="text-muted">{label}</span>{' '}
       <span className="font-bold text-purple-400 tabular-nums">{formatLapTime(record.lapMs)}</span>{' '}
       <span className="inline-flex items-center gap-1.5"><ColorDot color={record.color} />{record.name}</span>
@@ -379,14 +383,14 @@ function TrackRecordInfo({ session: s, drivers }: { session: LiveSession; driver
   );
 }
 
-function fastestLap(drivers: LiveDriver[]): number {
+export function fastestLap(drivers: LiveDriver[]): number {
   const bestTimes = drivers.map((d) => d.bestLapMs).filter(Boolean);
   return bestTimes.length ? Math.min(...bestTimes) : 0;
 }
 
 // Distacco dal primo e dall'auto davanti. In gara è quello in pista; in prova e
 // qualifica conta il miglior giro.
-function driverGap(session: LiveSession, d: LiveDriver, ahead: LiveDriver | undefined, fastest: number): [string, string] {
+export function driverGap(session: LiveSession, d: LiveDriver, ahead: LiveDriver | undefined, fastest: number): [string, string] {
   if (d.position === 1) return ['', ''];
   if (session.isRace) return [formatGap(d.gapToLeaderMs), formatGap(d.gapAheadMs)];
   if (!d.bestLapMs) return ['–', '–'];
