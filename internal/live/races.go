@@ -3,6 +3,7 @@ package live
 import (
 	"database/sql"
 	"errors"
+	"time"
 )
 
 // Le gare dei tornei possono venire dalle registrazioni. Qui ci sono le
@@ -26,6 +27,40 @@ func plannedRace(tx dbtx, tournamentID int64, spec raceSpec) (int64, error) {
 		  AND NOT EXISTS (SELECT 1 FROM telemetry_sessions WHERE race_id = r.id)
 		ORDER BY r.date IS NULL, r.date, r.id LIMIT 1`,
 		tournamentID, spec.kind, spec.trackID, spec.track).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, nil
+	}
+	return id, err
+}
+
+// retryGap è il tempo massimo tra la fine di una sessione e l'inizio della
+// successiva perché la seconda sia un nuovo tentativo della prima (vedi retriedRace).
+const retryGap = 30 * time.Minute
+
+// retriedRace cerca la gara di cui la sessione è un nuovo tentativo: riavviando
+// una sessione il gioco ne apre una nuova, e senza questo controllo ogni
+// tentativo diventerebbe una gara a sé. È la gara dell'ultima sessione salvata
+// nel torneo, se è dello stesso tipo, sullo stesso circuito, nello stesso
+// periodo (finita da meno di retryGap) e con i risultati non modificati a mano.
+// La sessione si aggiunge alle sue registrazioni e, essendo la più recente, ne
+// dà i risultati; le registrazioni di prima restano (con i loro giri, quindi i
+// record non si perdono). 0 se non è un nuovo tentativo.
+func retriedRace(tx dbtx, tournamentID, sessionID int64, spec raceSpec) (int64, error) {
+	var id int64
+	// Gli orari delle sessioni sono testi "AAAA-MM-GG hh:mm:ss": julianday li
+	// confronta in giorni, quindi retryGap va diviso per la durata di un giorno.
+	err := tx.QueryRow(`
+		SELECT r.id FROM telemetry_sessions prev
+		JOIN races r ON r.id = prev.race_id
+		JOIN telemetry_sessions cur ON cur.id = ?
+		WHERE r.tournament_id = ? AND prev.id <> cur.id
+		  AND prev.id = (SELECT MAX(s.id) FROM telemetry_sessions s JOIN races x ON x.id = s.race_id
+		                 WHERE x.tournament_id = r.tournament_id AND s.id <> cur.id)
+		  AND r.type = ? AND r.manual_results = 0
+		  AND (r.track_id = ? OR (r.track_id IS NULL AND r.track = ? COLLATE NOCASE))
+		  AND julianday(cur.started_at) - julianday(COALESCE(prev.ended_at, prev.started_at)) <= ?`,
+		sessionID, tournamentID, spec.kind, spec.trackID, spec.track,
+		retryGap.Hours()/24).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, nil
 	}

@@ -279,11 +279,17 @@ func (s *Service) addRaceToTournament(sessionID int64, raceType string) (*Lineup
 		if err != nil {
 			return nil, nil, err
 		}
-		id, err := plannedRace(tx, target.ID, spec)
+		// Prima si controlla se è un nuovo tentativo dell'ultima sessione salvata,
+		// poi se c'è una gara in calendario per la sessione.
+		id, err := retriedRace(tx, target.ID, sessionID, spec)
 		if err != nil {
 			return nil, nil, err
 		}
 		if id != 0 {
+			err = linkRaceTo(tx, sessionID, &id, true)
+		} else if id, err = plannedRace(tx, target.ID, spec); err != nil {
+			return nil, nil, err
+		} else if id != 0 {
 			// La gara era in calendario: prende il giorno in cui si è corsa davvero.
 			_, err = tx.Exec("UPDATE races SET date = COALESCE(?, date), track_id = COALESCE(track_id, ?) WHERE id = ?",
 				spec.date, spec.trackID, id)

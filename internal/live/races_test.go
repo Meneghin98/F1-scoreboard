@@ -66,6 +66,42 @@ func TestPlannedRaceIsFilled(t *testing.T) {
 	}
 }
 
+// Riavviando una sessione il gioco ne apre una nuova: se arriva poco dopo, sullo
+// stesso circuito e dello stesso tipo, è un nuovo tentativo della stessa gara.
+func TestRetriedSessionJoinsRace(t *testing.T) {
+	packets := loadRecording(t)
+	s, _ := newTestService(t, false)
+	cup := insertID(t, s, "INSERT INTO tournaments (name, started_at) VALUES ('Campionato', datetime('now'))")
+
+	base := time.Date(2026, 10, 16, 13, 31, 38, 0, time.UTC)
+	first := playRace(t, s, packets, 1, base)
+	if first.Race == nil || first.Race.TournamentID != cup {
+		t.Fatalf("primo tentativo %+v", first.Race)
+	}
+	// Ripartita pochi minuti dopo la fine della prima.
+	second := playRace(t, s, packets, 2, base.Add(15*time.Minute))
+	if second.Race == nil || second.Race.ID != first.Race.ID {
+		t.Fatalf("secondo tentativo nella gara %+v, attesa la %d", second.Race, first.Race.ID)
+	}
+	if n := countRows(t, s, "SELECT COUNT(*) FROM races WHERE tournament_id = ?", cup); n != 1 {
+		t.Fatalf("%d gare nel torneo, attesa 1", n)
+	}
+	// Restano collegate entrambe le registrazioni (con i loro giri per i record); i risultati sono dell'ultima.
+	if n := countRows(t, s, "SELECT COUNT(*) FROM telemetry_sessions WHERE race_id = ?", first.Race.ID); n != 2 {
+		t.Fatalf("%d registrazioni nella gara, attese 2", n)
+	}
+	if source, err := resultsSource(s.db, first.Race.ID); err != nil || source != second.ID {
+		t.Fatalf("risultati dalla registrazione %d (%v), attesa la %d", source, err, second.ID)
+	}
+
+	// Con i risultati modificati a mano la gara non si tocca: il tentativo dopo ne crea una nuova.
+	s.exec("UPDATE races SET manual_results = 1 WHERE id = ?", first.Race.ID)
+	third := playRace(t, s, packets, 3, base.Add(30*time.Minute))
+	if third.Race == nil || third.Race.ID == first.Race.ID {
+		t.Fatalf("terzo tentativo nella gara modificata a mano %+v", third.Race)
+	}
+}
+
 // Eliminata una gara, la sua registrazione passa in "Nessun torneo" con i
 // risultati; eliminata anche da lì, resta senza torneo e non ricompare.
 func TestDeleteRaceMovesRecording(t *testing.T) {
