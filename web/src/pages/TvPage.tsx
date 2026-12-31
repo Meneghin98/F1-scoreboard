@@ -6,6 +6,7 @@ import { PositionsGained } from '../components/PositionsGained';
 import { TrackMapCard } from '../components/TrackMapCard';
 import { TvAlerts } from '../components/TvAlerts';
 import { TvPlayersCard } from '../components/TvPlayersCard';
+import { TvSummary } from '../components/TvSummary';
 import { Card, ColorDot, cx, rankClass } from '../components/ui';
 import { formatClock, formatLapTime } from '../lib/format';
 import { controllerLabel, isLive, isLoading, SAFETY_CAR, teamColor, TYRE_CLASS } from '../lib/live';
@@ -26,6 +27,8 @@ export function TvPage() {
     document.addEventListener('fullscreenchange', onChange);
     return () => document.removeEventListener('fullscreenchange', onChange);
   }, []);
+  const summary = useLastFinished(live);
+  const nextPair = live?.lineup?.stage === 'saved' || !isLive(live);
 
   return (
     <div className="group flex h-screen flex-col gap-4 overflow-hidden p-5">
@@ -47,6 +50,16 @@ export function TvPage() {
 
       {!live ? (
         <p className="m-auto text-2xl text-muted">Connessione al server in corso…</p>
+      ) : summary && (!isLive(live) || isLoading(live.session) || live.finished) ? (
+        // Sessione finita: il riepilogo resta finché non ne parte un'altra, anche
+        // mentre il gioco è nei menù o carica la successiva.
+        <div className="m-auto flex w-full max-w-6xl flex-col gap-4">
+          {isLive(live) && isLoading(live.session) && (
+            <p className="flex items-center justify-center gap-3 text-2xl font-bold"><LiveDot active /> Sessione in caricamento…</p>
+          )}
+          {nextPair && <NextPair rotation={live.rotation} large className="mb-0" />}
+          <TvSummary session={summary.session} drivers={summary.drivers} className="mb-0" />
+        </div>
       ) : !isLive(live) ? (
         <div className="m-auto w-full max-w-3xl">
           <NextPair rotation={live.rotation} large />
@@ -59,7 +72,6 @@ export function TvPage() {
         </div>
       ) : (
         <>
-          {live.finished && live.lineup?.stage === 'saved' && <NextPair rotation={live.rotation} large className="mb-0 flex-none" />}
           <TvHeader live={live} session={live.session} />
           <div className="grid min-h-0 flex-1 grid-cols-[minmax(30rem,2fr)_3fr] gap-4">
             <TvStandings session={live.session} drivers={live.drivers} />
@@ -87,6 +99,18 @@ export function TvPage() {
       )}
     </div>
   );
+}
+
+// L'ultima sessione finita vista dalla pagina, con la classifica finale; null
+// quando ne è in corso un'altra. Vive solo nella pagina: ricaricandola si perde.
+function useLastFinished(live: LiveSnapshot | null): { session: LiveSession; drivers: LiveDriver[] } | null {
+  const [last, setLast] = useState<{ session: LiveSession; drivers: LiveDriver[] } | null>(null);
+  useEffect(() => {
+    if (!isLive(live) || isLoading(live.session)) return;
+    if (live.finished && live.drivers.length) setLast({ session: live.session, drivers: live.drivers });
+    else if (!live.finished) setLast(null);
+  }, [live]);
+  return last;
 }
 
 function TvHeader({ live, session: s }: { live: LiveSnapshot; session: LiveSession }) {
